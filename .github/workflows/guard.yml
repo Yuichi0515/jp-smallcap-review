@@ -1,0 +1,31 @@
+name: Guard
+
+# 保護ファイルの変更、既存の RLS テストの変更、差分の上限をチェックする。
+# pull_request_target を使い、PR 側ではなく main の版のスクリプトと設定で判定する
+# （PR がガード自体を書き換えて通すことを防ぐ）。PR のコードは実行しない。
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/ai-guard.json
+            scripts/guard
+      - name: 守りのチェック
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python scripts/guard/check_pr.py .github/ai-guard.json "$GITHUB_REPOSITORY" "$PR_NUMBER"

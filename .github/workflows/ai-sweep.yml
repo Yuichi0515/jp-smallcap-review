@@ -1,0 +1,39 @@
+name: AI sweep
+
+# 見回り。実装役が利用上限などで止まった issue や、順番待ちで取りこぼした issue を 1 件ずつ再開する。
+# 再開した実行も回数に数えるため、同じ issue が上限を超えて動くことはない（ai-implement.yml）。
+on:
+  schedule:
+    - cron: "17 */4 * * *" # 4 時間おき
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: read
+  pull-requests: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 止まっている issue を 1 件再開する
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          busy=$(gh run list --repo "$repo" --workflow ai-implement.yml --limit 20 --json status \
+            --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$busy" -gt 0 ]; then echo "実装役が動いているため、何もしません"; exit 0; fi
+
+          issues=$(gh issue list --repo "$repo" --state open --label ai-task --limit 100 --json number,labels \
+            --jq '.[] | select([.labels[].name] | (index("needs-human") or index("ai-working")) | not) | .number' | sort -n)
+          for issue in $issues; do
+            pr=$(gh pr list --repo "$repo" --head "ai/issue-$issue" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$pr" ]; then
+              echo "issue #$issue を再開します"
+              gh workflow run ai-implement.yml --repo "$repo" -f issue="$issue" -f mode=implement
+              exit 0
+            fi
+          done
+          echo "再開が必要な issue はありません"

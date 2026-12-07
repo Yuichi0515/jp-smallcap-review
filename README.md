@@ -20,6 +20,15 @@
 - J-Quants API（開発中は Free、本番は Light）
 - EDINET API（有利子負債・棚卸資産・大株主・大量保有報告書）
 
+## 開発の進め方
+
+人間は issue の受け入れ条件を書くだけで、実装、レビュー、マージは AI と GitHub Actions が行います。
+
+- AI への指示書: [CLAUDE.md](CLAUDE.md)
+- 守りのルール: [docs/rules/guardrails.md](docs/rules/guardrails.md)
+- 設定手順: [docs/setup.md](docs/setup.md)
+- 開発ログ: [docs/dev-log/](docs/dev-log/)
+
 ## 秘密情報の扱い
 
 API キーやトークンはリポジトリに入れず、GitHub Actions の Secrets と Vercel の環境変数に保存します。
