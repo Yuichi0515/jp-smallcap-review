@@ -5,7 +5,7 @@
 ## 1. Supabase
 
 1. [Supabase](https://supabase.com/) でプロジェクトを作成します（リージョンは Tokyo）。
-2. SQL Editor で `supabase/migrations/0001_init.sql` を実行します。
+2. SQL Editor で `supabase/migrations/` のファイルを番号順（`0001_init.sql`、`0002_grants.sql`）に実行します。Supabase は新しいテーブルを自動では Data API に公開しないため、`0002_grants.sql` の権限付与が必要です。
 3. Project Settings → API から次の 2 つを控え、GitHub の **Settings → Secrets and variables → Actions** に登録します。
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`（service_role の鍵。Web やアプリには絶対に入れない）
