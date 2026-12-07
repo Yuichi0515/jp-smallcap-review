@@ -14,7 +14,7 @@
 ## 2. J-Quants（Free）
 
 1. [J-Quants](https://jpx-jquants.com/) に Free プランで登録します。
-2. 登録したメールアドレスとパスワードを、GitHub Secrets に `JQUANTS_MAIL_ADDRESS` と `JQUANTS_PASSWORD` として登録します（M1 から使用）。
+2. ダッシュボードで API キーを発行し、GitHub Secrets に `JQUANTS_API_KEY` として登録します（M1 から使用）。V2 は API キー方式のため、Google アカウントでログインしていてもパスワードは不要です。リクエストでは `x-api-key` ヘッダーに入れます。
 
 ## 3. 動作確認
 
