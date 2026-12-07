@@ -28,6 +28,8 @@ CodeQL は非公開リポジトリでは有料（GitHub Code Security）のた�
 - `scripts/guard/`、`scripts/run-rls-tests.sh`
 - `batch/tests/expected/`、`web/tests/expected/`（お金に関わる計算の期待値）
 
+Claude を呼ぶワークフロー（`ai-*.yml`）を変更する PR では、仕組みの都合で `ai-review` が動かず赤になります。中身を確認したうえで、ゆっちさんが管理者としてマージします。
+
 `supabase/tests/`（RLS のテスト）は、新しいテストの追加だけ AI に任せ、既存のテストの変更と削除は承認が必要です。
 
 保護対象の一覧は `.github/ai-guard.json` にあります。
