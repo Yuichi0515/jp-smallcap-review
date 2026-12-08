@@ -1,6 +1,6 @@
 """check_pr.py のテスト。`python -m pytest scripts/guard` で実行する。"""
 
-from check_pr import find_violations, owner_approved
+from check_pr import find_violations, owner_approved, owner_labeled
 
 CONFIG = {
     "max_changed_lines": 10,
@@ -66,3 +66,35 @@ def test_comment_review_does_not_cancel_approval():
 def test_other_user_approval_is_ignored():
     reviews = [{"user": {"login": "claude[bot]"}, "state": "APPROVED", "commit_id": "h"}]
     assert not owner_approved(reviews, "Yuichi0515", "h")
+
+
+def ev(event, who, at, name="human-approved"):
+    return {"event": event, "actor": {"login": who}, "created_at": at, "label": {"name": name}}
+
+
+def test_label_after_head_is_accepted():
+    events = [ev("labeled", "Yuichi0515", "2026-12-08T10:00:00Z")]
+    assert owner_labeled(events, "yuichi0515", "human-approved", "2026-12-08T09:00:00Z")
+
+
+def test_label_before_head_is_ignored():
+    events = [ev("labeled", "Yuichi0515", "2026-12-08T08:00:00Z")]
+    assert not owner_labeled(events, "Yuichi0515", "human-approved", "2026-12-08T09:00:00Z")
+
+
+def test_label_by_someone_else_is_ignored():
+    events = [ev("labeled", "claude[bot]", "2026-12-08T10:00:00Z")]
+    assert not owner_labeled(events, "Yuichi0515", "human-approved", "2026-12-08T09:00:00Z")
+
+
+def test_removed_label_is_invalid():
+    events = [
+        ev("labeled", "Yuichi0515", "2026-12-08T10:00:00Z"),
+        ev("unlabeled", "Yuichi0515", "2026-12-08T10:05:00Z"),
+    ]
+    assert not owner_labeled(events, "Yuichi0515", "human-approved", "2026-12-08T09:00:00Z")
+
+
+def test_other_label_name_is_ignored():
+    events = [ev("labeled", "Yuichi0515", "2026-12-08T10:00:00Z", name="bug")]
+    assert not owner_labeled(events, "Yuichi0515", "human-approved", "2026-12-08T09:00:00Z")

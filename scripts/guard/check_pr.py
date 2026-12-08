@@ -55,6 +55,26 @@ def owner_approved(reviews: list[dict], owner: str, head_sha: str) -> bool:
     return last["state"] == "APPROVED" and last.get("commit_id") == head_sha
 
 
+def owner_labeled(events: list[dict], owner: str, label: str, since: str) -> bool:
+    """オーナーが、`since`（先頭コミットが最初に見えた時刻）より後にラベルを付けて、まだ付いているか。
+
+    PR の作成者がオーナー本人のときは GitHub の承認（Approve）ができないため、
+    ラベルでの承認も受け付ける。ラベルが外されていれば無効。時刻は ISO 8601（UTC）の文字列比較。
+    """
+    state = None
+    for e in events:
+        if (e.get("label") or {}).get("name") != label:
+            continue
+        if (
+            e.get("event") == "labeled"
+            and (e.get("actor") or {}).get("login", "").lower() == owner.lower()
+        ):
+            state = e["created_at"] if e["created_at"] > since else None
+        elif e.get("event") == "unlabeled":
+            state = None
+    return state is not None
+
+
 API = "https://api.github.com/"
 
 
@@ -104,8 +124,22 @@ def main(argv: list[str]) -> int:
         print(f"{config['owner']} さんが最新のコミットを承認済みのため、通します。")
         return 0
 
+    sha = pr["head"]["sha"]
+    runs = _request(f"{API}repos/{repo}/actions/runs?head_sha={sha}&per_page=100", token)
+    times = [r["created_at"] for r in runs.get("workflow_runs", [])]
+    approve_label = config.get("approve_label", "human-approved")
+    if times and owner_labeled(
+        _get_all(f"{API}repos/{repo}/issues/{number}/events", token),
+        config["owner"],
+        approve_label,
+        min(times),
+    ):
+        print(f"{config['owner']} さんがラベル「{approve_label}」で承認済みのため、通します。")
+        return 0
+
     print(
-        f"{config['owner']} さんの承認（Approve）が必要です。"
+        f"{config['owner']} さんの承認が必要です。PR の作成者がオーナー本人のときは、"
+        f"ラベル「{approve_label}」を付けてください（最新のコミットより後に付けたものだけが有効）。"
         "承認後にこのチェックが自動で再実行されます。"
     )
     return 1

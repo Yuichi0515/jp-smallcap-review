@@ -1,9 +1,12 @@
 name: Guard rerun
 
-# オーナーが PR を承認したら、Guard を再実行する（main の版のまま動く）。
+# オーナーが PR を承認（Approve）するか、ラベル human-approved を付けたら、Guard を実行する。
+# Guard 自体は main の版で動き、承認が有効かどうかはそこで判定する。
 on:
   pull_request_review:
     types: [submitted]
+  pull_request:
+    types: [labeled]
 
 permissions:
   actions: write
@@ -11,7 +14,9 @@ permissions:
 
 jobs:
   rerun:
-    if: github.event.review.state == 'approved' && github.event.review.user.login == 'Yuichi0515'
+    if: >-
+      (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.review.user.login == 'Yuichi0515') ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'human-approved' && github.event.sender.login == 'Yuichi0515')
     runs-on: ubuntu-latest
     steps:
       - name: Guard を実行

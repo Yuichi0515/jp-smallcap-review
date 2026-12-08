@@ -17,5 +17,6 @@
     "package-lock.json",
     "pnpm-lock.yaml",
     "uv.lock"
-  ]
+  ],
+  "approve_label": "human-approved"
 }
