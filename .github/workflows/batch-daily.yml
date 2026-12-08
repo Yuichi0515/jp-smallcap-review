@@ -1,0 +1,56 @@
+name: Batch daily
+
+# 平日の夕方（日本時間 18:00）に、その日の取り込みと指標の計算を行う。手動でも実行できる。
+# 失敗すると ai-on-failure.yml が issue を自動で起票し、実装役が直す。
+on:
+  schedule:
+    - cron: "0 9 * * 1-5" # 平日 18:00（日本時間）
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 対象日（YYYY-MM-DD）。空なら、プランに応じた日（free は 84 日前、light は今日）
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-data
+  cancel-in-progress: false
+
+# このリポジトリは SHA-256 形式のため、checkout の git init も合わせる
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: batch
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: batch/pyproject.toml
+      - run: pip install -e .
+      - name: 日次処理
+        env:
+          DATE: ${{ inputs.date }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
+          # 開発中は free。Light に切り替えるときは、リポジトリ変数 JQUANTS_PLAN を light にする
+          JQUANTS_PLAN: ${{ vars.JQUANTS_PLAN || 'free' }}
+        run: |
+          if [ -n "$DATE" ]; then
+            python -m jpsc.daily --date "$DATE"
+          else
+            python -m jpsc.daily
+          fi
