@@ -16,6 +16,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write # マージ後に issue を閉じるため
   checks: read
   actions: write
 
@@ -62,7 +63,7 @@ jobs:
           gh pr merge "$pr" --repo "$repo" --squash --delete-branch --match-head-commit "$SHA"
           # bot のマージでは「Closes #番号」で issue が閉じないことがあるため、明示的に閉じる
           for n in $(jq -r '.body // ""' <<<"$info" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | grep -oE '[0-9]+' | sort -u); do
-            gh issue close "$n" --repo "$repo" --reason completed --comment "PR #$pr がマージされたため、閉じました。" || true
+            gh issue close "$n" --repo "$repo" --reason completed --comment "PR #$pr がマージされたため、閉じました。" || echo "::warning::issue #$n を閉じられませんでした"
           done
           # GITHUB_TOKEN のマージでは push の CI が動かないため、main の CI を明示的に走らせる
           gh workflow run ci.yml --repo "$repo" --ref main
