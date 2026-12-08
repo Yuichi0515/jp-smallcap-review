@@ -32,16 +32,12 @@ issue を登録すると、AI が実装、レビュー、マージまで自動�
 
 ### 4-2. リポジトリの設定
 
-1. **Settings → General → Pull Requests** で「Allow auto-merge」と「Automatically delete head branches」をオンにします。
-2. **Settings → Rules → Rulesets → New branch ruleset** で、main に次のルールを作ります。
-   - Target branches: Default branch
-   - Bypass list: Repository admin（緊急時と M0.5 の PR をゆっちさんがマージするため）
-   - Require a pull request before merging: オン（Required approvals は 0、「Require review from Code Owners」はオン）
-   - Require status checks to pass: オン。`batch`、`gitleaks`、`security-scan`、`rls-test`、`guard`、`ai-review` を追加
-   - Block force pushes: オン
-3. ルールを作ったあと、**Settings → Secrets and variables → Actions → Variables** で `AI_AUTO_MERGE` を `true` にします。これで自動マージが動き始めます。
+無料プランの非公開リポジトリでは、main の保護ルールと GitHub の自動マージが使えません。そのため、必須チェックがすべて緑になった AI の PR を、専用のワークフロー（`ai-merge.yml`）がマージします。
 
-モデルを変えたいときは、同じ Variables に `AI_IMPLEMENT_MODEL`（実装役、既定は `sonnet`）と `AI_REVIEW_MODEL`（レビュー役、既定は `sonnet`）を登録します。
+1. **Settings → Secrets and variables → Actions → Variables** で `AI_AUTO_MERGE` を `true` にします。これで自動マージが動き始めます（`false` や未設定なら、マージはしません）。
+2. モデルを変えたいときは、同じ Variables に `AI_IMPLEMENT_MODEL`（実装役、既定は `sonnet`）と `AI_REVIEW_MODEL`（レビュー役、既定は `sonnet`）を登録します。
+
+GitHub Pro にした場合は、**Settings → Rules → Rulesets** で main に「必須チェック 6 つ（`batch`、`gitleaks`、`security-scan`、`rls-test`、`guard`、`ai-review`）」「Code Owners の承認」「force push の禁止」を設定すると、保護ファイルの承認を仕組みで強制できます。
 
 ### 4-3. 動作確認
 

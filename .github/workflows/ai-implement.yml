@@ -134,14 +134,6 @@ jobs:
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*),Bash(git reset --hard:*)"
             --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["pr_opened","pr_updated","needs_human","no_change"]},"pr_number":{"type":["integer","null"]},"summary":{"type":"string"}},"required":["status","summary"]}'
 
-      - name: 自動マージを有効にする
-        if: steps.gate.outputs.run == 'true' && vars.AI_AUTO_MERGE == 'true'
-        run: |
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "ai/issue-$ISSUE" --state open --json number --jq '.[0].number // empty')
-          if [ -n "$pr" ]; then
-            gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash --delete-branch
-          fi
-
       - name: 結果を記録する
         if: always() && steps.gate.outputs.run == 'true'
         env:

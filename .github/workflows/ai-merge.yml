@@ -1,0 +1,57 @@
+name: AI merge
+
+# 自動マージ。無料プランでは main の保護ルールと GitHub の自動マージが使えないため、
+# 必須チェックがすべて緑になった AI の PR（ai/ で始まるブランチ）を、このワークフローがマージする。
+# main の版で動く（workflow_run）ため、PR 側から書き換えられない。
+on:
+  workflow_run:
+    workflows: ["CI", "Guard", "AI review"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  actions: write
+
+concurrency:
+  group: ai-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+      # 必須チェック（docs/rules/guardrails.md と同じ一覧）
+      REQUIRED: batch gitleaks security-scan rls-test guard ai-review
+    steps:
+      - name: 条件がそろっていればマージする
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          if [ "${AI_AUTO_MERGE:-}" != "true" ]; then echo "AI_AUTO_MERGE が true ではないため、マージしません"; exit 0; fi
+          if [[ "$BRANCH" != ai/* || "$HEAD_REPO" != "$repo" ]]; then echo "AI の PR ではないため、対象外です"; exit 0; fi
+
+          pr=$(gh pr list --repo "$repo" --head "$BRANCH" --state open --json number,headRefOid,isDraft \
+            --jq '.[0] | select(.headRefOid == env.SHA and (.isDraft | not)) | .number // empty')
+          if [ -z "$pr" ]; then echo "対象の PR が無い、または先頭のコミットが新しくなっています"; exit 0; fi
+
+          # 先頭のコミットの各チェックの結果（同名は最新だけを見る）
+          results=$(gh api "repos/$repo/commits/$SHA/check-runs?per_page=100" --jq \
+            '[.check_runs | sort_by(.started_at) | group_by(.name)[] | last | {(.name): (.conclusion // "pending")}] | add')
+          for name in $REQUIRED; do
+            c=$(jq -r --arg n "$name" '.[$n] // "missing"' <<<"$results")
+            if [ "$c" != "success" ]; then echo "チェック $name がまだ緑ではありません（$c）"; exit 0; fi
+          done
+
+          echo "必須チェックがすべて緑です。PR #$pr をマージします"
+          gh pr merge "$pr" --repo "$repo" --squash --delete-branch --match-head-commit "$SHA"
+          # GITHUB_TOKEN のマージでは push の CI が動かないため、main の CI を明示的に走らせる
+          gh workflow run ci.yml --repo "$repo" --ref main
+        env:
+          AI_AUTO_MERGE: ${{ vars.AI_AUTO_MERGE }}
