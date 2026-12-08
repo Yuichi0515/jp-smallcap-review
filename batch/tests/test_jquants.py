@@ -5,6 +5,7 @@ from jpsc.jquants import (
     JQuantsClient,
     JQuantsConfig,
     JQuantsConfigError,
+    JQuantsHTTPError,
     JQuantsRateLimitError,
 )
 
@@ -103,3 +104,54 @@ def test_calls_are_spaced_by_plan(plan, interval):
     assert sleeps == []
     jq.get("/x")
     assert sleeps == [interval]
+
+
+def test_http_400_error_includes_status_path_and_body():
+    """400 と本文 message=Date is out of range のとき、例外にステータス、パス、本文が入る"""
+
+    def handler(req):
+        return httpx.Response(400, json={"message": "Date is out of range"})
+
+    with pytest.raises(JQuantsHTTPError) as e:
+        make(handler).get("/equities/master", {"date": "2026-09-29"})
+    msg = str(e.value)
+    assert "400" in msg
+    assert "/equities/master" in msg
+    assert "Date is out of range" in msg
+
+
+def test_http_error_message_has_no_api_key():
+    """例外のメッセージとログに x-api-key の値は出ない（本文が鍵を返しても伏せる）"""
+
+    def handler(req):
+        return httpx.Response(400, text="bad key SECRET")
+
+    with pytest.raises(JQuantsHTTPError) as e:
+        make(handler).get("/equities/master")
+    assert "SECRET" not in str(e.value)
+    assert "SECRET" not in repr(e.value)
+
+
+def test_http_error_with_non_json_body_is_truncated_to_500_chars():
+    """本文が HTML などでも先頭 500 文字が入り、例外が二重に起きない"""
+
+    def handler(req):
+        return httpx.Response(502, text="<html>" + "x" * 1000)
+
+    with pytest.raises(JQuantsHTTPError) as e:
+        make(handler).get("/equities/master")
+    msg = str(e.value)
+    assert "502" in msg
+    assert "<html>" + "x" * 494 in msg
+    assert "x" * 495 not in msg
+
+
+def test_http_error_with_empty_body():
+    """本文が空でも JQuantsHTTPError だけが投げられる"""
+
+    def handler(req):
+        return httpx.Response(500)
+
+    with pytest.raises(JQuantsHTTPError) as e:
+        make(handler).get("/equities/master")
+    assert "500" in str(e.value)

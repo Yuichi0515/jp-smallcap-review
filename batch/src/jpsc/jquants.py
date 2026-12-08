@@ -15,6 +15,8 @@ BASE_URL = "https://api.jquants.com/v2"
 MIN_INTERVAL_SECONDS = {"free": 12.0, "light": 1.0}
 MAX_ATTEMPTS = 3
 DEFAULT_RETRY_WAIT_SECONDS = 60.0
+# エラー応答の本文を例外に入れるときの最大文字数
+MAX_ERROR_BODY_CHARS = 500
 
 
 class JQuantsConfigError(RuntimeError):
@@ -23,6 +25,10 @@ class JQuantsConfigError(RuntimeError):
 
 class JQuantsRateLimitError(RuntimeError):
     """429 が続いて、再送をあきらめたときに投げる。"""
+
+
+class JQuantsHTTPError(RuntimeError):
+    """429 以外の HTTP エラー。ステータス、パス、本文の先頭を含める。"""
 
 
 @dataclass(frozen=True)
@@ -66,6 +72,12 @@ class JQuantsClient:
                 self._sleep(wait)
         self._last_call = self._clock()
 
+    def _http_error(self, path: str, res: httpx.Response) -> JQuantsHTTPError:
+        # 本文は JSON として読まず、文字列のまま使う（HTML でも二重に失敗しない）。
+        # 本文に鍵が含まれていても出さない
+        text = res.text.replace(self._config.api_key, "***")[:MAX_ERROR_BODY_CHARS]
+        return JQuantsHTTPError(f"HTTP {res.status_code}: {path} 本文: {text}")
+
     def _get_once(self, path: str, params: dict[str, str]) -> dict[str, Any]:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             self._throttle()
@@ -73,7 +85,8 @@ class JQuantsClient:
                 BASE_URL + path, params=params, headers={"x-api-key": self._config.api_key}
             )
             if res.status_code != 429:
-                res.raise_for_status()
+                if res.is_error:
+                    raise self._http_error(path, res)
                 return res.json()
             if attempt < MAX_ATTEMPTS:
                 self._sleep(self._retry_wait)
