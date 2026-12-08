@@ -1,22 +1,39 @@
 name: Guard
 
-# 保護ファイルの変更、既存の RLS テストの変更、差分の上限をチェックする。
-# pull_request_target を使い、PR 側ではなく main の版のスクリプトと設定で判定する
-# （PR がガード自体を書き換えて通すことを防ぐ）。PR のコードは実行しない。
+# 保護ファイルの変更、既存の RLS テストの変更、差分の上限をチェックし、結果を "guard" という名前の
+# チェックとして PR に付ける。
+# 公開リポジトリでは pull_request_target が既定で制限されるため、CI の完了をきっかけに動く
+# workflow_run を使う。workflow_run は常に main の版で動くので、PR がこのファイルや
+# スクリプトを書き換えて通すことはできない。PR のコードは実行しない。
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch: # オーナーの承認後に guard-rerun.yml が呼ぶ
+    inputs:
+      pr:
+        description: PR の番号
+        required: true
 
 permissions:
   contents: read
   pull-requests: read
+  checks: write
+  actions: write
 
 env:
   GIT_DEFAULT_HASH: sha256
 
 jobs:
-  guard:
+  evaluate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0])
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # check_pr.py が読む
+      PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,8 +41,28 @@ jobs:
           sparse-checkout: |
             .github/ai-guard.json
             scripts/guard
+
       - name: 守りのチェック
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: python scripts/guard/check_pr.py .github/ai-guard.json "$GITHUB_REPOSITORY" "$PR_NUMBER"
+        run: |
+          set -uo pipefail
+          repo="$GITHUB_REPOSITORY"
+          pr=$(gh api "repos/$repo/pulls/$PR_NUMBER")
+          sha=$(jq -r .head.sha <<<"$pr")
+          state=$(jq -r .state <<<"$pr")
+          head_repo=$(jq -r .head.repo.full_name <<<"$pr")
+          if [ "$state" != "open" ] || [ "$head_repo" != "$repo" ]; then
+            echo "対象外の PR です（状態: $state、ブランチの場所: $head_repo）"; exit 0
+          fi
+
+          python scripts/guard/check_pr.py .github/ai-guard.json "$repo" "$PR_NUMBER" > guard.log 2>&1
+          code=$?
+          cat guard.log
+          if [ "$code" -eq 0 ]; then conclusion=success; title="守りのチェックを通りました"; else conclusion=failure; title="守りのチェックに当たりました"; fi
+          summary=$(head -c 3000 guard.log)
+
+          gh api "repos/$repo/check-runs" -X POST \
+            -f name=guard -f head_sha="$sha" -f status=completed -f conclusion="$conclusion" \
+            -f "output[title]=$title" -f "output[summary]=$summary"
+
+          # 結果が出たので、自動マージの条件を確かめてもらう
+          gh workflow run ai-merge.yml --repo "$repo" -f pr="$PR_NUMBER" || true
