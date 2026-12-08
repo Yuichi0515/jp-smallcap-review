@@ -1,0 +1,21 @@
+{
+  "owner": "Yuichi0515",
+  "max_changed_lines": 400,
+  "protected_paths": [
+    ".github/",
+    "docs/rules/",
+    "scripts/guard/",
+    "scripts/run-rls-tests.sh",
+    "batch/tests/expected/",
+    "web/tests/expected/"
+  ],
+  "append_only_paths": [
+    "supabase/tests/"
+  ],
+  "size_excluded_paths": [
+    "docs/dev-log/",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "uv.lock"
+  ]
+}

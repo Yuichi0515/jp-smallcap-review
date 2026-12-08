@@ -1,0 +1,86 @@
+name: AI on failure
+
+# 失敗を拾って実装役に戻す。
+# - AI の PR（ai/issue-<番号>）で CI かレビューが赤 → その issue の自己修復を依頼
+# - main や日次バッチの失敗 → issue を自動起票して実装を依頼（同じ失敗は 1 件にまとめる）
+# 新しいバッチのワークフローを足したら、下の workflows に名前を追加する。
+on:
+  workflow_run:
+    workflows: ["CI", "AI review", "Batch healthcheck", "Batch daily"]
+    types: [completed]
+
+permissions:
+  actions: write
+  issues: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  route:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WF_NAME: ${{ github.event.workflow_run.name }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: 振り分け
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+
+          # 1. AI の PR の失敗 → 自己修復
+          if [[ "$EVENT" == "pull_request" && "$BRANCH" =~ ^ai/issue-([0-9]+)$ ]]; then
+            issue="${BASH_REMATCH[1]}"
+            marker="<!-- ai-fix-dispatched sha=$SHA -->"
+            already=$(gh api "repos/$repo/issues/$issue/comments?per_page=100" \
+              --jq "[.[] | select(.body | contains(\"$marker\"))] | length")
+            if [ "$already" -gt 0 ]; then
+              echo "このコミットの自己修復は依頼済みです"; exit 0
+            fi
+            gh issue comment "$issue" --repo "$repo" --body "$marker
+          「$WF_NAME」が失敗したため、実装役に自己修復を依頼しました: $RUN_URL"
+            gh workflow run ai-implement.yml --repo "$repo" -f issue="$issue" -f mode=fix -f context="$RUN_URL"
+            exit 0
+          fi
+
+          # 2. main や日次バッチの失敗 → 自動起票
+          if [[ "$BRANCH" == "$DEFAULT_BRANCH" && "$EVENT" != "pull_request" ]]; then
+            title="自動起票: 「$WF_NAME」が失敗"
+            existing=$(gh issue list --repo "$repo" --state open --label ai-auto --limit 100 --json number,title \
+              --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$repo" --body "再び失敗しました: $RUN_URL"
+              exit 0
+            fi
+            body=$(cat <<EOF
+          ## 目的
+          「$WF_NAME」の失敗を直し、再び緑にする。
+
+          ## 失敗した実行
+          $RUN_URL（コミット ${SHA:0:12}）
+
+          ## 受け入れ条件
+          - [ ] 失敗の原因を特定し、この issue のコメントに書く
+          - [ ] 同じ原因で失敗しないことを確かめるテストがある
+          - [ ] 原因がコードの外（外部 API の障害など）の場合は、コードを変えずにそう報告し、needs-human を付ける
+
+          ## 仮説（この変更で何が良くなるか）
+          日次の処理が止まらずに動き続ける。
+
+          ## お金に関わる
+          いいえ（お金の計算が原因なら needs-human を付ける）
+          EOF
+            )
+            url=$(gh issue create --repo "$repo" --title "$title" --label ai-task --label ai-auto --body "$body")
+            issue="${url##*/}"
+            # GITHUB_TOKEN で付けたラベルでは実装役が起動しないため、直接呼ぶ
+            gh workflow run ai-implement.yml --repo "$repo" -f issue="$issue" -f mode=implement -f context="$RUN_URL"
+            exit 0
+          fi
+
+          echo "対象外の失敗です（ブランチ: $BRANCH、イベント: $EVENT）"

@@ -1,0 +1,53 @@
+name: AI weekly retro
+
+# 週次の振り返り。開発ログを書き、CLAUDE.md とスキルを改善する PR を出す。
+on:
+  schedule:
+    - cron: "0 12 * * 0" # 毎週日曜 21:00（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  actions: read
+  id-token: write # Claude の GitHub App のトークンを受け取るため
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  retro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: 対象の週を決める
+        id: week
+        run: |
+          echo "since=$(date -u -d '7 days ago' +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "week=$(TZ=Asia/Tokyo date +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: 振り返り役（Claude）
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: "github-actions,claude"
+          prompt: |
+            .claude/skills/weekly-retro/SKILL.md を読み、その手順に従ってください。
+            - リポジトリ: ${{ github.repository }}
+            - 対象期間: ${{ steps.week.outputs.since }} から今日まで
+            - 週: ${{ steps.week.outputs.week }}（ブランチは ai/retro-${{ steps.week.outputs.week }}）
+            最後に、結果を指定の形式で返してください。
+          claude_args: |
+            --model ${{ vars.AI_IMPLEMENT_MODEL || 'sonnet' }}
+            --max-turns 60
+            --permission-mode default
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh pr create:*),Bash(gh run list:*),Bash(gh run view:*),Bash(ls:*),Bash(date:*)"
+            --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*)"
+            --json-schema '{"type":"object","properties":{"pr_number":{"type":["integer","null"]},"summary":{"type":"string"}},"required":["summary"]}'

@@ -1,0 +1,76 @@
+name: AI review
+
+# レビュー役。実装役とは別のセッションの AI が、PR を受け入れ条件と守りのルールに照らして判定する。
+# 修正依頼ならこのチェックが赤になり、ai-on-failure.yml が実装役に自己修復を頼む。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  id-token: write # Claude の GitHub App のトークンを受け取るため
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: レビュー役（Claude）
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # 実装役（claude[bot]）が出した PR をレビューするため許可する
+          allowed_bots: "claude,github-actions"
+          prompt: |
+            .claude/skills/review-pr/SKILL.md を読み、その手順に従って PR #${{ github.event.pull_request.number }}（リポジトリ ${{ github.repository }}）をレビューしてください。
+            あなたは実装役ではありません。コードは変更せず、判定だけを指定の形式で返してください。
+          claude_args: |
+            --model ${{ vars.AI_REVIEW_MODEL || 'sonnet' }}
+            --max-turns 40
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Edit,Write,Bash(git push:*),Bash(git commit:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","request_changes"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":["integer","null"]},"problem":{"type":"string"},"fix":{"type":"string"}},"required":["problem","fix"]}}},"required":["verdict","summary","findings"]}'
+
+      - name: 結果を PR にコメントして判定する
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OUTPUT:-}" ]; then
+            echo "レビュー役が結果を返しませんでした（利用上限や時間切れの可能性があります）。"
+            exit 1
+          fi
+          verdict=$(jq -r .verdict <<<"$OUTPUT")
+          {
+            echo "<!-- ai-review sha=$SHA -->"
+            if [ "$verdict" = "approve" ]; then echo "### レビュー役: 承認"; else echo "### レビュー役: 修正依頼"; fi
+            echo
+            jq -r .summary <<<"$OUTPUT"
+            echo
+            jq -r '.findings[] | "- " + (if .file then "`" + .file + (if .line then ":" + (.line|tostring) else "" end) + "` " else "" end) + .problem + "\n  - 直し方: " + .fix' <<<"$OUTPUT"
+            echo
+            echo "_対象コミット: ${SHA:0:12}_"
+          } > review.md
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file review.md
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$verdict" = "approve" ]

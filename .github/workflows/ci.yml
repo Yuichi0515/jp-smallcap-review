@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # ai-merge.yml が、マージ後の main で実行するために使う
 
 permissions:
   contents: read
@@ -31,6 +32,44 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
+      - name: ガードのスクリプトのテスト
+        run: python -m pytest ../scripts/guard -q
+
+  security-scan:
+    # CodeQL は非公開リポジトリでは有料のため、Python は Bandit で代替する
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "bandit>=1.7"
+      # 中以上の深刻度の問題があれば失敗する（テストコードは除く）
+      - run: bandit -r batch/src scripts -ll -x scripts/guard/test_check_pr.py
+
+  rls-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - run: ./scripts/run-rls-tests.sh
 
   gitleaks:
     runs-on: ubuntu-latest

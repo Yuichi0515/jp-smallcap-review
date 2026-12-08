@@ -1,0 +1,151 @@
+name: AI implement
+
+# 実装役。ai-task ラベルの issue を実装して PR を出す。
+# 失敗時（ai-on-failure.yml）と定期の見回り（ai-sweep.yml）からは workflow_dispatch で呼ばれる。
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: issue の番号
+        required: true
+      mode:
+        description: implement（新規）か fix（自己修復）
+        type: choice
+        options: [implement, fix]
+        default: implement
+      context:
+        description: 失敗した実行の URL など
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+  checks: read
+  id-token: write # Claude の GitHub App のトークンを受け取るため
+
+# Pro プランの利用上限に当たらないよう、同時に処理する issue は 1 件にする
+concurrency:
+  group: ai-implement
+  cancel-in-progress: false
+
+env:
+  GIT_DEFAULT_HASH: sha256
+  # 同じ issue の実装役の実行の上限（最初の実装 1 回 + 自己修復 3 回）
+  MAX_ATTEMPTS: 4
+
+jobs:
+  implement:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ai-task'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ISSUE: ${{ inputs.issue || github.event.issue.number }}
+      MODE: ${{ inputs.mode || 'implement' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # RLS のテスト（scripts/run-rls-tests.sh）用
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - name: 実行してよいかを確認し、回数を数える
+        id: gate
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          info=$(gh api "repos/$repo/issues/$ISSUE")
+          state=$(jq -r .state <<<"$info")
+          labels=$(jq -r '[.labels[].name] | join(",")' <<<"$info")
+          if [ "$state" != "open" ] || [[ ",$labels," == *",needs-human,"* ]]; then
+            echo "issue #$ISSUE は閉じているか needs-human のため、実行しません"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 人間が最後にコメントした後の実行回数を数える（人間が指示を足すと数え直しになる）
+          attempts=$(gh api "repos/$repo/issues/$ISSUE/comments?per_page=100" --jq '
+            (to_entries | map(select(.value.user.type == "User")) | last | .key // -1) as $h
+            | [to_entries[] | select(.key > $h and (.value.body | contains("<!-- ai-attempt -->")))]
+            | length')
+          if [ "$attempts" -ge "$MAX_ATTEMPTS" ]; then
+            gh issue edit "$ISSUE" --repo "$repo" --add-label needs-human
+            gh issue comment "$ISSUE" --repo "$repo" --body "@Yuichi0515 実装役が ${attempts} 回実行しても完了しなかったため、自動の対応を止めました。issue にコメントで補足や指示を書き、\`needs-human\` ラベルを外してから \`ai-task\` ラベルを付け直すと、回数を数え直して再開します。"
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n=$((attempts + 1))
+          label="新規実装"; [ "$MODE" = "fix" ] && label="自己修復"
+          gh issue comment "$ISSUE" --repo "$repo" --body "<!-- ai-attempt -->
+          実装役の実行 ${n}/${MAX_ATTEMPTS}（${label}）: $GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID"
+          gh issue edit "$ISSUE" --repo "$repo" --add-label ai-working
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: batch/pyproject.toml
+
+      - name: バッチの依存を入れる
+        if: steps.gate.outputs.run == 'true'
+        run: pip install -e "batch[dev]"
+
+      - name: 実装役（Claude）
+        id: claude
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          FAILURE_CONTEXT: ${{ inputs.context }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # 失敗時や見回りからの実行は github-actions が起動するため許可する
+          allowed_bots: "github-actions,claude"
+          prompt: |
+            .claude/skills/implement-issue/SKILL.md を読み、その手順に従ってください。
+            - リポジトリ: ${{ github.repository }}
+            - 対象: issue #${{ env.ISSUE }}
+            - モード: ${{ env.MODE == 'fix' && '自己修復' || '新規実装' }}
+            - ブランチ: ai/issue-${{ env.ISSUE }}
+            - 失敗の情報: 環境変数 FAILURE_CONTEXT（空なら無し）
+            最後に、結果を指定の形式で返してください。
+          claude_args: |
+            --model ${{ vars.AI_IMPLEMENT_MODEL || 'sonnet' }}
+            --max-turns 100
+            --permission-mode default
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh run list:*),Bash(cd:*),Bash(ls:*),Bash(cat:*),Bash(pip install:*),Bash(pytest:*),Bash(python -m pytest:*),Bash(ruff:*),Bash(./scripts/run-rls-tests.sh),Bash(psql:*),Bash(echo:*)"
+            --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*),Bash(git reset --hard:*)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["pr_opened","pr_updated","needs_human","no_change"]},"pr_number":{"type":["integer","null"]},"summary":{"type":"string"}},"required":["status","summary"]}'
+
+      - name: 結果を記録する
+        if: always() && steps.gate.outputs.run == 'true'
+        env:
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          CONCLUSION: ${{ steps.claude.outcome }}
+        run: |
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label ai-working || true
+          out="${OUTPUT:-}"; [ -n "$out" ] || out='{}'
+          status=$(jq -r '.status // "unknown"' <<<"$out")
+          summary=$(jq -r '.summary // ""' <<<"$out")
+          echo "### 実装役の結果: $status" >> "$GITHUB_STEP_SUMMARY"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CONCLUSION" != "success" ]; then
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "実装役の実行が途中で止まりました（利用上限や時間切れの可能性があります）。数時間おきの見回りで再実行します: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

@@ -1,0 +1,7 @@
+# 保護ファイル。変更する PR はオーナーの承認が必要（docs/rules/guardrails.md）。
+/.github/                @Yuichi0515
+/docs/rules/             @Yuichi0515
+/scripts/guard/          @Yuichi0515
+/scripts/run-rls-tests.sh @Yuichi0515
+/batch/tests/expected/   @Yuichi0515
+/web/tests/expected/     @Yuichi0515

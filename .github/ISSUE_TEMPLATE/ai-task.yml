@@ -1,0 +1,38 @@
+name: AI に実装してもらう
+description: 受け入れ条件を書くと、実装役の AI が自動で実装、レビュー、マージまで進めます。
+labels: [ai-task]
+body:
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 目的
+      description: 何のために、何を作るか（1〜3 行）
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 受け入れ条件
+      description: 「〜のとき、〜になる」の形で、具体的な値を入れて書きます。1 行が 1 つの自動テストになります。
+      value: |
+        - [ ] 〜のとき、〜になる
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: 仮説（この変更で何が良くなるか）
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 範囲外
+  - type: dropdown
+    id: money
+    attributes:
+      label: お金に関わる
+      description: 「はい」の場合、期待値を tests/expected/ に置き、PR でゆっちさんの承認が必要になります。
+      options: ["いいえ", "はい"]
+    validations:
+      required: true
