@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # check_pr.py が読む
       PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
     steps:
       - uses: actions/checkout@v4
