@@ -54,8 +54,9 @@ jobs:
             echo "対象外の PR です（状態: $state、ブランチの場所: $head_repo）"; exit 0
           fi
 
-          python scripts/guard/check_pr.py .github/ai-guard.json "$repo" "$PR_NUMBER" > guard.log 2>&1
-          code=$?
+          # 違反があると終了コード 1 になる。run の既定の -e で止まらないよう、結果を受け取る
+          code=0
+          python scripts/guard/check_pr.py .github/ai-guard.json "$repo" "$PR_NUMBER" > guard.log 2>&1 || code=$?
           cat guard.log
           if [ "$code" -eq 0 ]; then conclusion=success; title="守りのチェックを通りました"; else conclusion=failure; title="守りのチェックに当たりました"; fi
           summary=$(head -c 3000 guard.log)
