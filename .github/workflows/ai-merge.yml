@@ -5,8 +5,13 @@ name: AI merge
 # main の版で動く（workflow_run）ため、PR 側から書き換えられない。
 on:
   workflow_run:
-    workflows: ["CI", "Guard", "AI review"]
+    workflows: ["CI", "AI review"]
     types: [completed]
+  workflow_dispatch: # guard.yml が、守りのチェックの結果が出たあとに呼ぶ
+    inputs:
+      pr:
+        description: PR の番号
+        required: true
 
 permissions:
   contents: write
@@ -20,13 +25,13 @@ concurrency:
 
 jobs:
   merge:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0])
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      SHA: ${{ github.event.workflow_run.head_sha }}
-      BRANCH: ${{ github.event.workflow_run.head_branch }}
-      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+      PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
       # 必須チェック（docs/rules/guardrails.md と同じ一覧）
       REQUIRED: batch gitleaks security-scan rls-test guard ai-review
     steps:
@@ -35,11 +40,15 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           if [ "${AI_AUTO_MERGE:-}" != "true" ]; then echo "AI_AUTO_MERGE が true ではないため、マージしません"; exit 0; fi
+          info=$(gh api "repos/$repo/pulls/$PR_NUMBER")
+          pr="$PR_NUMBER"
+          SHA=$(jq -r .head.sha <<<"$info")
+          BRANCH=$(jq -r .head.ref <<<"$info")
+          HEAD_REPO=$(jq -r .head.repo.full_name <<<"$info")
+          if [ "$(jq -r .state <<<"$info")" != "open" ] || [ "$(jq -r .draft <<<"$info")" = "true" ]; then
+            echo "PR が閉じているか下書きです"; exit 0
+          fi
           if [[ "$BRANCH" != ai/* || "$HEAD_REPO" != "$repo" ]]; then echo "AI の PR ではないため、対象外です"; exit 0; fi
-
-          pr=$(gh pr list --repo "$repo" --head "$BRANCH" --state open --json number,headRefOid,isDraft \
-            --jq '.[0] | select(.headRefOid == env.SHA and (.isDraft | not)) | .number // empty')
-          if [ -z "$pr" ]; then echo "対象の PR が無い、または先頭のコミットが新しくなっています"; exit 0; fi
 
           # 先頭のコミットの各チェックの結果（同名は最新だけを見る）
           results=$(gh api "repos/$repo/commits/$SHA/check-runs?per_page=100" --jq \
