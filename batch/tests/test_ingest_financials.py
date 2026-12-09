@@ -160,6 +160,23 @@ def test_range_ingests_each_business_day():
     assert len(db.rows) == 2
 
 
+def test_failure_log_includes_error_message(capsys):
+    """失敗した日のログに、例外の種類だけでなく本文（原因）が出る"""
+
+    class FailingSupabase(FakeSupabase):
+        def execute(self):
+            if self._op == "upsert":
+                raise RuntimeError("column financial_statements.disc_no does not exist")
+            return super().execute()
+
+    failed = financials.ingest_range(
+        make_jq(range_handler([])), FailingSupabase(), "2026-08-06", "2026-08-08"
+    )
+    assert failed == ["2026-08-06", "2026-08-07"]
+    out = capsys.readouterr().out
+    assert "RuntimeError: column financial_statements.disc_no does not exist" in out
+
+
 def _patch_cli(monkeypatch, jq):
     import supabase
 

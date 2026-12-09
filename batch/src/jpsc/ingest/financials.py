@@ -12,6 +12,8 @@ from jpsc.ingest.prices import business_days, known_codes
 from jpsc.jquants import JQuantsClient, JQuantsConfig
 
 CHUNK_SIZE = 500
+# 失敗ログに入れるエラー本文の最大文字数
+MAX_ERROR_CHARS = 500
 
 # financial_statements の列名 -> 応答のフィールド名（数値）
 NUMERIC_FIELDS = {
@@ -98,7 +100,7 @@ def ingest_range(jq: JQuantsClient, supabase: Any, start: str, end: str) -> list
         try:
             n = ingest_day(jq, supabase, day, codes)
         except Exception as e:  # noqa: BLE001 - 1 日の失敗で全体を止めず、日付を残す
-            print(f"{day}: 失敗しました（{type(e).__name__}）")
+            print(f"{day}: 失敗しました（{type(e).__name__}: {str(e)[:MAX_ERROR_CHARS]}）")
             failed.append(day)
             continue
         print(f"{day}: {n} 件")
