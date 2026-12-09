@@ -1,15 +1,24 @@
-"""日次スクリーニングの入力を集める（保存先のユーザー、条件セット、その日の指標）。
-
-候補の保存とコマンドの入口は別の issue。ここでは Supabase から読むだけで、
-読んだ行は rules.screen にそのまま渡せる形にする。
-"""
+"""日次スクリーニング。Supabase から読んだ行を rules.screen に渡し、候補を candidates に保存する。"""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import argparse
+import datetime as dt
+import sys
+from collections import Counter
+from collections.abc import Callable, Sequence
 from typing import Any
 
-from jpsc.screening.rules import DEFAULT_PARAMS, _exclusion_reason, merge_params
+from jpsc.screening.rules import (
+    _HOT,
+    DEFAULT_PARAMS,
+    Candidate,
+    ScreeningResult,
+    _endo_filter,
+    _exclusion_reason,
+    merge_params,
+    screen,
+)
 
 STRATEGIES = ("kiyohara", "endo")
 PAGE_SIZE = 1000  # Supabase の REST が 1 回で返す上限
@@ -122,3 +131,117 @@ def load_metrics(
             row["price_days"] = _count_price_days(supabase, code, metric_date)
         rows.append(row)
     return rows
+
+
+def _stale_codes(
+    supabase: Any, user_id: str, run_date: str, strategy: str, keep: set[str]
+) -> list[str]:
+    rows = _fetch_all(
+        lambda: (
+            supabase.table("candidates")
+            .select("code")
+            .eq("user_id", user_id)
+            .eq("run_date", run_date)
+            .eq("strategy", strategy)
+            .order("code")
+        )
+    )
+    return sorted({r["code"] for r in rows} - keep)
+
+
+def save_candidates(
+    supabase: Any,
+    user_id: str,
+    run_date: str,
+    strategy: str,
+    condition_id: str | None,
+    candidates: Sequence[Candidate],
+) -> None:
+    """候補を upsert し、その日・その戦略で今回外れた銘柄の行を消す。"""
+    rows = [
+        {
+            "user_id": user_id,
+            "run_date": run_date,
+            "code": c.code,
+            "strategy": strategy,
+            "condition_id": condition_id,
+            "score": c.score,
+            "rank": i,
+            "reasons": c.reasons,
+        }
+        for i, c in enumerate(candidates, start=1)
+    ]
+    if rows:
+        supabase.table("candidates").upsert(
+            rows, on_conflict="user_id,run_date,code,strategy"
+        ).execute()
+    stale = _stale_codes(supabase, user_id, run_date, strategy, {c.code for c in candidates})
+    if stale:
+        (
+            supabase.table("candidates")
+            .delete()
+            .eq("user_id", user_id)
+            .eq("run_date", run_date)
+            .eq("strategy", strategy)
+            .in_("code", stale)
+            .execute()
+        )
+
+
+def _count_overheated(
+    rows: Sequence[dict[str, Any]], result: ScreeningResult, endo_params: dict[str, Any]
+) -> int:
+    """遠藤流で、過熱だけが理由で外れた件数。"""
+    if not endo_params["exclude_overheated"]:
+        return 0
+    members = set(result.universe)
+    relaxed = {**endo_params, "exclude_overheated": False}
+    return sum(
+        1
+        for r in rows
+        if r["code"] in members and _endo_filter(r, relaxed) and r.get("temperature") == _HOT
+    )
+
+
+def run(supabase: Any, run_date: str) -> int:
+    """1 日分のスクリーニングを保存する。終了コードを返す。"""
+    try:
+        user_id = resolve_user_id(supabase)
+    except UserResolveError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    conditions = load_conditions(supabase, user_id)
+    kiyohara, endo = conditions["kiyohara"], conditions["endo"]
+    params = {
+        "universe": (kiyohara.get("params") or {}).get("universe") or {},
+        "kiyohara": (kiyohara.get("params") or {}).get("kiyohara") or {},
+        "endo": (endo.get("params") or {}).get("endo") or {},
+    }
+    rows = load_metrics(supabase, run_date, params)
+    result = screen(rows, params)
+    save_candidates(supabase, user_id, run_date, "kiyohara", kiyohara.get("id"), result.kiyohara)
+    save_candidates(supabase, user_id, run_date, "endo", endo.get("id"), result.endo)
+
+    print(f"ユニバース: {len(result.universe)} 件")
+    for reason, n in sorted(Counter(result.excluded.values()).items()):
+        print(f"除外（{reason}）: {n} 件")
+    print(f"候補（kiyohara）: {len(result.kiyohara)} 件")
+    print(f"候補（endo）: {len(result.endo)} 件")
+    overheated = _count_overheated(rows, result, merge_params(params)["endo"])
+    print(f"遠藤流で過熱のため外れた: {overheated} 件")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="日次スクリーニング（候補を candidates に保存）")
+    parser.add_argument("--date", required=True, help="対象日（YYYY-MM-DD）")
+    args = parser.parse_args(argv)
+    dt.date.fromisoformat(args.date)
+
+    from supabase import create_client
+
+    from jpsc.config import Config
+
+    cfg = Config.from_env()
+    supabase = create_client(cfg.supabase_url, cfg.supabase_service_role_key)
+    return run(supabase, args.date)
