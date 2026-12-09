@@ -1,0 +1,49 @@
+{
+ "default_params": {
+  "universe": {"max_market_cap": 10000000000, "markets": ["プライム", "スタンダード", "グロース"], "min_close": 100, "min_avg_turnover_20d": 10000000, "min_price_days": 60},
+  "kiyohara": {"min_net_cash_ratio": 0.5, "exclude_flags": ["burning_cash", "op_loss_streak"], "weights": {"net_cash_ratio": 0.5, "pbr": 0.3, "dividend_yield": 0.2}, "top_n": 10},
+  "endo": {"min_sales_growth": 0.2, "min_op_growth": 0.0, "exclude_overheated": true, "weights": {"growth_rate": 0.4, "op_growth": 0.3, "psr": 0.3}, "top_n": 10}
+ },
+ "cases": [
+  {"name": "S1 初期値の条件セットで、ユニバースの除外と 2 戦略の順位",
+   "input": {"params": "default", "stocks": [
+    {"code": "1001", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.4, "per": 12.0, "psr": 1.0, "dividend_yield": 0.03, "net_cash_ratio": 1.2, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "1002", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.5, "per": 12.0, "psr": 1.0, "dividend_yield": 0.04, "net_cash_ratio": 0.8, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "1003", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.7, "per": 12.0, "psr": 1.0, "dividend_yield": null, "net_cash_ratio": 0.6, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "1004", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.6, "per": 12.0, "psr": 1.0, "dividend_yield": 0.01, "net_cash_ratio": 0.9, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": ["burning_cash"]},
+    {"code": "1005", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.5, "per": 12.0, "psr": 1.0, "dividend_yield": 0.0, "net_cash_ratio": 0.7, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": ["no_return"]},
+    {"code": "2001", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 2.0, "dividend_yield": 0.02, "net_cash_ratio": 0.1, "growth_rate": 0.35, "op_growth": 0.5, "temperature": "平常", "flags": []},
+    {"code": "2002", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 0.1, "growth_rate": 0.25, "op_growth": 0.8, "temperature": "平常", "flags": []},
+    {"code": "2003", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 4.0, "dividend_yield": 0.02, "net_cash_ratio": 0.1, "growth_rate": 0.5, "op_growth": 0.2, "temperature": "過熱", "flags": []},
+    {"code": "2004", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": null, "dividend_yield": 0.02, "net_cash_ratio": 0.1, "growth_rate": 0.2, "op_growth": 0.0, "temperature": "平常", "flags": []},
+    {"code": "2005", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.5, "dividend_yield": 0.02, "net_cash_ratio": 0.1, "growth_rate": 0.4, "op_growth": -0.1, "temperature": "平常", "flags": []},
+    {"code": "9001", "market": "スタンダード", "close": 500, "market_cap": 10000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9002", "market": "TOKYO PRO MARKET", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9003", "market": "スタンダード", "close": 99, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9004", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 9999999, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9005", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 59, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9006", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": null, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "9007", "market": "スタンダード", "close": 500, "market_cap": null, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 2.0, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []}
+   ]},
+   "expected": {"universe": ["1001", "1002", "1003", "1004", "1005", "2001", "2002", "2003", "2004", "2005"], "excluded": {"9001": "market_cap", "9002": "market", "9003": "close", "9004": "avg_turnover_20d", "9005": "price_days", "9006": "pbr", "9007": "market_cap"}, "kiyohara": [["1001", 90.0], ["1002", 68.333333], ["1005", 31.666667], ["1003", 0.0]], "endo": [["2002", 80.0], ["2001", 55.0], ["2004", 0.0]]}
+  },
+  {"name": "S2 候補数 2・3 で打ち切り、遠藤流は過熱を除外しない",
+   "input": {"params": {"kiyohara": {"top_n": 2}, "endo": {"exclude_overheated": false, "top_n": 3}}, "stocks": "S1 と同じ"},
+   "expected": {"kiyohara": [["1001", 90.0], ["1002", 68.333333]], "endo": [["2002", 73.333333], ["2001", 61.666667], ["2003", 50.0]]}
+  },
+  {"name": "S3 同点は銘柄コードの小さい順、比率ちょうど 0.5 は含む",
+   "input": {"params": "default", "stocks": [
+    {"code": "3001", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.5, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 0.9, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "3002", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.5, "per": 12.0, "psr": 1.0, "dividend_yield": 0.02, "net_cash_ratio": 0.9, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []},
+    {"code": "3003", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.8, "per": 12.0, "psr": 1.0, "dividend_yield": 0.05, "net_cash_ratio": 0.5, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []}
+   ]},
+   "expected": {"universe": ["3001", "3002", "3003"], "kiyohara": [["3001", 65.0], ["3002", 65.0], ["3003", 20.0]], "endo": []}
+  },
+  {"name": "S4 該当が 1 銘柄なら満点（100 点）",
+   "input": {"params": "default", "stocks": [
+    {"code": "4001", "market": "スタンダード", "close": 500, "market_cap": 5000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 0.9, "per": 12.0, "psr": 1.0, "dividend_yield": 0.0, "net_cash_ratio": 0.55, "growth_rate": 0.05, "op_growth": 0.05, "temperature": "平常", "flags": []}
+   ]},
+   "expected": {"universe": ["4001"], "kiyohara": [["4001", 100.0]], "endo": []}
+  }
+ ]
+}
