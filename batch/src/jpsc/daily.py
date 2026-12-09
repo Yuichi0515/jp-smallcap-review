@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import sys
+import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -18,6 +19,8 @@ T = TypeVar("T")
 JST = dt.timezone(dt.timedelta(hours=9))
 # Free プランは 12 週遅れのデータしか取れない
 FREE_PLAN_LAG_DAYS = 84
+COMPUTE_ATTEMPTS = 3  # 1 銘柄あたりの試行回数
+COMPUTE_RETRY_WAIT_SEC = 2.0
 
 
 def default_date(plan: str, now: dt.datetime | None = None) -> str:
@@ -44,12 +47,40 @@ def _run_stage(stage: str, fn: Callable[[], T]) -> T:
         raise StageError(stage, e) from None
 
 
+class MetricsFailedError(RuntimeError):
+    """リトライしても保存できない銘柄があった。"""
+
+
+def _compute_with_retry(supabase: Any, code: str, metric_date: str) -> bool:
+    """1 銘柄を計算して保存する。一時的な通信エラーに備えてリトライし、保存したかを返す。"""
+    for attempt in range(1, COMPUTE_ATTEMPTS + 1):
+        try:
+            return compute_and_save(supabase, code, metric_date) is not None
+        except Exception:  # 通信の切断などは再試行する
+            if attempt == COMPUTE_ATTEMPTS:
+                raise
+            time.sleep(COMPUTE_RETRY_WAIT_SEC * attempt)
+    return False  # pragma: no cover
+
+
 def compute_all(supabase: Any, metric_date: str) -> int:
-    """stocks の全銘柄の指標を計算して保存し、metrics_daily に書いた件数を返す。"""
+    """stocks の全銘柄の指標を計算して保存し、metrics_daily に書いた件数を返す。
+
+    4,000 銘柄ほどを 20 分以上かけて順に処理するため、1 銘柄の一時的な通信エラー
+    （RemoteProtocolError など）で全体を止めない。リトライしても失敗した銘柄は
+    飛ばして最後まで処理し、1 件でもあれば最後に MetricsFailedError にする。
+    """
     saved = 0
+    failed: list[str] = []
     for code in sorted(prices.known_codes(supabase)):
-        if compute_and_save(supabase, code, metric_date) is not None:
-            saved += 1
+        try:
+            if _compute_with_retry(supabase, code, metric_date):
+                saved += 1
+        except Exception as e:  # noqa: BLE001 - 例外の中身は出さず、型名と銘柄だけ残す
+            print(f"{code}: 指標の保存に失敗しました（{type(e).__name__}）", file=sys.stderr)
+            failed.append(code)
+    if failed:
+        raise MetricsFailedError(f"{len(failed)} 銘柄")
     return saved
 
 
