@@ -6,7 +6,7 @@ name: AI on failure
 # 新しいバッチのワークフローを足したら、下の workflows に名前を追加する。
 on:
   workflow_run:
-    workflows: ["CI", "AI review", "Batch healthcheck", "Batch daily"]
+    workflows: ["CI", "AI review", "Batch healthcheck", "Batch daily", "Batch backfill"]
     types: [completed]
 
 permissions:
