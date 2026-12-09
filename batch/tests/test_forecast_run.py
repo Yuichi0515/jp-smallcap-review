@@ -18,27 +18,26 @@ class Q:
     def __init__(self, db, name):
         self.db, self.name = db, name
         self.filters, self.op, self.payload = [], "select", None
-        self.rng = self.lim = self.conflict = None
-        self.sort = None
+        self.rng = self.lim = self.conflict = self.sort = None
 
     def select(self, cols, count=None):
         return self
 
-    def eq(self, k, v):
-        self.filters.append((k, "eq", v))
+    def _add(self, k, fn):
+        self.filters.append((k, fn))
         return self
+
+    def eq(self, k, v):
+        return self._add(k, lambda x: x == v)
 
     def lte(self, k, v):
-        self.filters.append((k, "lte", v))
-        return self
+        return self._add(k, lambda x: x is not None and x <= v)
 
     def gt(self, k, v):
-        self.filters.append((k, "gt", v))
-        return self
+        return self._add(k, lambda x: x is not None and x > v)
 
     def is_(self, k, v):
-        self.filters.append((k, "null", None))
-        return self
+        return self._add(k, lambda x: x is None)
 
     def order(self, k, desc=False):
         self.sort = (k, desc)
@@ -61,17 +60,7 @@ class Q:
         return self
 
     def _match(self, r):
-        for k, op, v in self.filters:
-            x = r.get(k)
-            ok = {
-                "eq": lambda: x == v,
-                "lte": lambda: x is not None and x <= v,
-                "gt": lambda: x is not None and x > v,
-                "null": lambda: x is None,
-            }[op]()
-            if not ok:
-                return False
-        return True
+        return all(fn(r.get(k)) for k, fn in self.filters)
 
     def execute(self):
         table = self.db.tables.setdefault(self.name, [])
@@ -164,20 +153,9 @@ def test_終値が足りない銘柄は作らない():
 
 
 def forecast_row(h="1d", **kw):
-    row = {
-        "id": 1,
-        "user_id": "u1",
-        "code": "A",
-        "horizon": h,
-        "base_date": "2026-08-10",
-        "base_close": 100.0,
-        "range_low": 95.0,
-        "range_high": 105.0,
-        "due_date": "2026-08-11",
-        "actual_close": None,
-        "verdict": None,
-    }
-    return {**row, **kw}
+    row = {"id": 1, "user_id": "u1", "code": "A", "horizon": h, "base_date": "2026-08-10"}
+    row |= {"base_close": 100.0, "range_low": 95.0, "range_high": 105.0}
+    return {**row, "due_date": "2026-08-11", "actual_close": None, "verdict": None, **kw}
 
 
 def test_期日が来た見通しを答え合わせする():
