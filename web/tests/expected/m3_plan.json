@@ -1,0 +1,302 @@
+{
+ "defaults": {
+  "capital": 200000,
+  "max_positions": 5,
+  "stop_loss_pct": 0.2,
+  "near_stop_pct": 0.03
+ },
+ "plan_cases": [
+  {
+   "name": "P1 保有なし、1,000 円の銘柄",
+   "input": {
+    "entry": 1000,
+    "holdings": [],
+    "avg_vol": 50000,
+    "target": 1300
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 0,
+    "remaining": 200000,
+    "can_add": true,
+    "budget": 40000.0,
+    "qty": 40,
+    "stop_price": 800.0,
+    "amount": 40000,
+    "risk_yen": 8000.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": true,
+    "volume_ratio": 0.0008,
+    "target_return": 0.3
+   }
+  },
+  {
+   "name": "P2 割り切れない価格は 1 株単位で切り捨て",
+   "input": {
+    "entry": 1234,
+    "holdings": [],
+    "avg_vol": 8000,
+    "target": null
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 0,
+    "remaining": 200000,
+    "can_add": true,
+    "budget": 40000.0,
+    "qty": 32,
+    "stop_price": 987.2,
+    "amount": 39488,
+    "risk_yen": 7897.6,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": true,
+    "volume_ratio": 0.004,
+    "target_return": null
+   }
+  },
+  {
+   "name": "P3 目安額より高い株価は 0 株",
+   "input": {
+    "entry": 45000,
+    "holdings": [],
+    "avg_vol": 1000,
+    "target": null
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 0,
+    "remaining": 200000,
+    "can_add": true,
+    "budget": 40000.0,
+    "qty": 0,
+    "stop_price": 36000.0,
+    "amount": 0,
+    "risk_yen": 0.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": false,
+    "volume_ratio": 0.0,
+    "target_return": null
+   }
+  },
+  {
+   "name": "P4 100 株ちょうどは単元未満ではない",
+   "input": {
+    "entry": 400,
+    "holdings": [],
+    "avg_vol": 20000,
+    "target": 500
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 0,
+    "remaining": 200000,
+    "can_add": true,
+    "budget": 40000.0,
+    "qty": 100,
+    "stop_price": 320.0,
+    "amount": 40000,
+    "risk_yen": 8000.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": false,
+    "volume_ratio": 0.005,
+    "target_return": 0.25
+   }
+  },
+  {
+   "name": "P5 4 銘柄保有、残りの資金が目安額より少ない",
+   "input": {
+    "entry": 500,
+    "holdings": [
+     {
+      "code": "1001",
+      "qty": 100,
+      "avg_cost": 450
+     },
+     {
+      "code": "1002",
+      "qty": 30,
+      "avg_cost": 1500
+     },
+     {
+      "code": "1003",
+      "qty": 50,
+      "avg_cost": 900
+     },
+     {
+      "code": "1004",
+      "qty": 40,
+      "avg_cost": 1000
+     }
+    ],
+    "avg_vol": 10000,
+    "target": null
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 175000,
+    "remaining": 25000,
+    "can_add": true,
+    "budget": 25000,
+    "qty": 50,
+    "stop_price": 400.0,
+    "amount": 25000,
+    "risk_yen": 5000.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": true,
+    "volume_ratio": 0.005,
+    "target_return": null
+   }
+  },
+  {
+   "name": "P6 5 銘柄保有では追加できない",
+   "input": {
+    "entry": 800,
+    "holdings": [
+     {
+      "code": "1000",
+      "qty": 10,
+      "avg_cost": 4000.0
+     },
+     {
+      "code": "1001",
+      "qty": 10,
+      "avg_cost": 4000.0
+     },
+     {
+      "code": "1002",
+      "qty": 10,
+      "avg_cost": 4000.0
+     },
+     {
+      "code": "1003",
+      "qty": 10,
+      "avg_cost": 4000.0
+     },
+     {
+      "code": "1004",
+      "qty": 10,
+      "avg_cost": 4000.0
+     }
+    ],
+    "avg_vol": 10000,
+    "target": null
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 200000.0,
+    "remaining": 0.0,
+    "can_add": false,
+    "budget": 0,
+    "qty": 0,
+    "stop_price": 640.0,
+    "amount": 0,
+    "risk_yen": 0.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": false,
+    "volume_ratio": 0.0,
+    "target_return": null
+   }
+  },
+  {
+   "name": "P7 出来高が無いときは出来高比を出さない",
+   "input": {
+    "entry": 2000,
+    "holdings": [],
+    "avg_vol": null,
+    "target": null
+   },
+   "expected": {
+    "per_position_budget": 40000.0,
+    "used": 0,
+    "remaining": 200000,
+    "can_add": true,
+    "budget": 40000.0,
+    "qty": 20,
+    "stop_price": 1600.0,
+    "amount": 40000,
+    "risk_yen": 8000.0,
+    "max_loss_per_position": 8000.0,
+    "odd_lot": true,
+    "volume_ratio": null,
+    "target_return": null
+   }
+  }
+ ],
+ "distance_cases": [
+  {
+   "name": "D1 余裕あり",
+   "input": {
+    "close": 1000,
+    "stop": 800,
+    "target": 1300
+   },
+   "expected": {
+    "stop_distance": 0.2,
+    "target_distance": 0.3,
+    "near_stop": false,
+    "stop_broken": false,
+    "target_reached": false
+   }
+  },
+  {
+   "name": "D2 損切りの 3% 以内",
+   "input": {
+    "close": 820,
+    "stop": 800,
+    "target": 1300
+   },
+   "expected": {
+    "stop_distance": 0.02439,
+    "target_distance": 0.585366,
+    "near_stop": true,
+    "stop_broken": false,
+    "target_reached": false
+   }
+  },
+  {
+   "name": "D3 ちょうど 3%",
+   "input": {
+    "close": 1000,
+    "stop": 970,
+    "target": null
+   },
+   "expected": {
+    "stop_distance": 0.03,
+    "target_distance": null,
+    "near_stop": true,
+    "stop_broken": false,
+    "target_reached": false
+   }
+  },
+  {
+   "name": "D4 損切り割れ",
+   "input": {
+    "close": 790,
+    "stop": 800,
+    "target": 1300
+   },
+   "expected": {
+    "stop_distance": -0.012658,
+    "target_distance": 0.64557,
+    "near_stop": true,
+    "stop_broken": true,
+    "target_reached": false
+   }
+  },
+  {
+   "name": "D5 目標到達",
+   "input": {
+    "close": 1300,
+    "stop": 800,
+    "target": 1300
+   },
+   "expected": {
+    "stop_distance": 0.384615,
+    "target_distance": 0.0,
+    "near_stop": false,
+    "stop_broken": false,
+    "target_reached": true
+   }
+  }
+ ]
+}
