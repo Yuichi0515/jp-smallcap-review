@@ -194,3 +194,39 @@ def test_cli_single_date(monkeypatch, capsys):
     monkeypatch.setattr(prices, "JQuantsClient", lambda cfg: static_jq([BAR]))
     prices.main(["--date", "2026-09-01"])
     assert "1 件" in capsys.readouterr().out
+
+
+MSG = (
+    "Your subscription covers the following dates: 2024-09-18 ~ 2026-09-18. "
+    "If you want more data, please check other plans"
+)
+
+
+def test_business_days_clamps_to_subscription_range(capsys):
+    """契約の範囲外から始まる期間でも、範囲に切り詰めて取り込み、失敗しない"""
+    calls = []
+
+    def handler(request):
+        calls.append(dict(request.url.params))
+        if request.url.params["from"] < "2024-09-18":
+            return httpx.Response(400, json={"message": MSG})
+        return httpx.Response(200, json={"data": CAL})
+
+    days = prices.business_days(make_jq(handler), "2024-09-17", "2025-09-16")
+    assert days == ["2026-08-31", "2026-09-01"]
+    assert calls[1] == {"from": "2024-09-18", "to": "2025-09-16"}
+    assert "切り詰め" in capsys.readouterr().out
+
+
+def test_business_days_raises_when_range_is_entirely_outside():
+    """期間が契約の範囲と全く重ならないときは、そのままエラーにする"""
+    jq = make_jq(lambda r: httpx.Response(400, json={"message": MSG}))
+    with pytest.raises(prices.JQuantsHTTPError):
+        prices.business_days(jq, "2020-01-01", "2020-02-01")
+
+
+def test_business_days_raises_other_http_errors():
+    """範囲以外の 400 は切り詰めずにエラーにする"""
+    jq = make_jq(lambda r: httpx.Response(400, json={"message": "bad"}))
+    with pytest.raises(prices.JQuantsHTTPError):
+        prices.business_days(jq, "2026-09-01", "2026-09-02")

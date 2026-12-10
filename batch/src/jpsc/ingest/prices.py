@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
 from typing import Any
 
 from jpsc.config import Config
-from jpsc.jquants import JQuantsClient, JQuantsConfig
+from jpsc.jquants import JQuantsClient, JQuantsConfig, JQuantsHTTPError
 
 CHUNK_SIZE = 500
 PAGE_SIZE = 1000
@@ -63,9 +64,26 @@ def ingest_day(jq: JQuantsClient, supabase: Any, date: str, codes: set[str] | No
     return len(rows)
 
 
+_COVERED = re.compile(r"covers the following dates: (\d{4}-\d{2}-\d{2}) ~ (\d{4}-\d{2}-\d{2})")
+
+
 def business_days(jq: JQuantsClient, start: str, end: str) -> list[str]:
-    """期間内の営業日（HolDiv が 0 以外）を日付順で返す。"""
-    cal = jq.get("/markets/calendar", {"from": start, "to": end})
+    """期間内の営業日（HolDiv が 0 以外）を日付順で返す。
+
+    契約の範囲（Free は直近の約 2 年で、日々ずれる）を超えた期間を指定すると
+    API が 400 で範囲を返すため、その範囲に切り詰めて 1 回だけ取り直す。
+    """
+    try:
+        cal = jq.get("/markets/calendar", {"from": start, "to": end})
+    except JQuantsHTTPError as e:
+        m = _COVERED.search(str(e))
+        if not m:
+            raise
+        lo, hi = max(start, m.group(1)), min(end, m.group(2))
+        if lo > hi:
+            raise
+        print(f"契約の範囲に合わせて期間を {lo} ～ {hi} に切り詰めます（指定: {start} ～ {end}）")
+        cal = jq.get("/markets/calendar", {"from": lo, "to": hi})
     return sorted(c["Date"] for c in cal if str(c.get("HolDiv")) != "0")
 
 
