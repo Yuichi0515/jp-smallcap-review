@@ -33,6 +33,9 @@ describe("safeNextPath", () => {
     ["//evil.example.com", "/"],
     ["/\\evil.example.com", "/"],
     ["/plans/1", "/plans/1"],
+    ["/\t/evil.example.com", "/"],
+    ["/\n/evil.example.com", "/"],
+    ["/plans/\r1", "/"],
   ])("%s → %s（サイト内のパスだけを許す）", (input, expected) => {
     expect(safeNextPath(input)).toBe(expected);
   });

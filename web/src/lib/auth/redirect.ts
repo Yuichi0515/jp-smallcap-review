@@ -28,5 +28,9 @@ export function safeNextPath(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) {
     return "/";
   }
+  // タブ、改行などの制御文字を含む値は、ブラウザが解釈を変えるおそれがあるので使わない。
+  if (/[\u0000-\u001f\u007f]/.test(next)) {
+    return "/";
+  }
   return next;
 }
