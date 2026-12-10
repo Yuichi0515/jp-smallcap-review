@@ -19,7 +19,7 @@ description: 実装役として、ai-task ラベルの issue を受け入れ条�
 2. テストが通るように実装する。変更は issue の範囲だけにする。
 3. お金に関わる期待値（`tests/expected/`）は読むだけで、変えない。期待値が無い・矛盾しているときは実装せず、issue にコメントして `needs-human` ラベルを付けて終える。
 4. `docs/dev-log/issue-<番号>.md` を `docs/dev-log/TEMPLATE.md` の形で作り、issue の仮説と、どう確かめるかを書く。
-5. ローカルで確認する（batch: `cd batch && pip install -e ".[dev]" && ruff check . && ruff format --check . && pytest`。マイグレーションや RLS を触ったら `supabase/tests/rls/` にテストを足す）。
+5. ローカルで確認する（batch: `cd batch && pip install -e ".[dev]" && ruff check . && ruff format --check . && pytest`。web: `cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build`。マイグレーションや RLS を触ったら `supabase/tests/rls/` にテストを足す）。
 6. 差分が 400 行（docs/dev-log/ を除く）を超えるなら、PR を出さずに issue へ分け方を提案するコメントを書いて終える。
 7. コミットして `git push -u origin ai/issue-<番号>`。
 8. PR が無ければ `gh pr create --base main --head ai/issue-<番号>` で作る。タイトルは日本語、本文には次を入れる。

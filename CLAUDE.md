@@ -25,7 +25,8 @@ AI が issue を実装し、別の AI がレビューし、CI がすべて通る
 | `batch/` | Python 3.12 の日次バッチ。`pip install -e ".[dev]"` のあと `ruff check .`、`ruff format --check .`、`pytest` |
 | `supabase/migrations/` | テーブル定義と RLS。番号順に追加し、既存ファイルは書き換えない |
 | `supabase/tests/rls/` | RLS のテスト（`scripts/run-rls-tests.sh`） |
-| `web/`、`android/` | M3、M5 で追加 |
+| `web/` | Next.js の Web アプリ（M3）。`npm ci` のあと `npm run lint`、`npm run typecheck`、`npm test`、`npm run build` |
+| `android/` | M5 で追加 |
 | `docs/dev-log/` | issue ごとの仮説と結果、週次の振り返り |
 
 ## コードの決まり
