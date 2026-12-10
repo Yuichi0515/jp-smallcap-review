@@ -35,6 +35,29 @@ jobs:
       - name: ガードのスクリプトのテスト
         run: python -m pytest ../scripts/guard -q
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: ビルド（Supabase には接続しない）
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
   security-scan:
     # CodeQL は非公開リポジトリでは有料のため、Python は Bandit で代替する
     runs-on: ubuntu-latest

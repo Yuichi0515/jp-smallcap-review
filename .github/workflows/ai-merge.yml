@@ -34,7 +34,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
       # 必須チェック（docs/rules/guardrails.md と同じ一覧）
-      REQUIRED: batch gitleaks security-scan rls-test guard ai-review
+      REQUIRED: batch web gitleaks security-scan rls-test guard ai-review
     steps:
       - name: 条件がそろっていればマージする
         run: |

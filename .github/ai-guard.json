@@ -15,6 +15,7 @@
   "size_excluded_paths": [
     "docs/dev-log/",
     "package-lock.json",
+    "web/package-lock.json",
     "pnpm-lock.yaml",
     "uv.lock"
   ],

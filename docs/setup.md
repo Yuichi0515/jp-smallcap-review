@@ -57,6 +57,15 @@ GitHub Pro にした場合は、**Settings → Rules → Rulesets** で main に
 | `ai-auto` | 失敗から自動で起票された issue |
 | `needs-human` | 自己修復の上限に達したなど、人の判断が必要。補足をコメントしてから外し、`ai-task` を付け直すと再開する |
 
+## 5. Web（M3）
+
+1. [Vercel](https://vercel.com/) にログインし、**Add New → Project** で jp-smallcap-review を選びます。
+2. **Root Directory** を `web` にします（Framework は Next.js が自動で選ばれます）。
+3. **Environment Variables** に次の 2 つを登録してから Deploy します。値は Supabase の Project Settings → API Keys にあります。
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`（公開用の鍵。`sb_secret_` で始まる秘密の鍵や service_role の鍵は入れない）
+4. 表示された URL を開き、1 で作った自分のユーザーでログインできれば完了です。
+
 ## あとで必要になるもの
 
 | いつ | 何を |
