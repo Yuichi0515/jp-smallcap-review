@@ -49,6 +49,7 @@ export default async function CandidatesPage({
               <th>清原流の判定</th>
               <th>市場の体温</th>
               <th>選定理由</th>
+              <th>仮説</th>
             </tr>
           </thead>
           <tbody>
@@ -65,6 +66,11 @@ export default async function CandidatesPage({
                 <td>{r.kiyoharaLevel ?? "-"}</td>
                 <td>{r.temperature ?? "-"}</td>
                 <td>{formatReasons(r.reasons)}</td>
+                <td>
+                  <Link href={`/hypotheses/new?code=${encodeURIComponent(r.code)}`}>
+                    仮説を立てる
+                  </Link>
+                </td>
               </tr>
             ))}
           </tbody>

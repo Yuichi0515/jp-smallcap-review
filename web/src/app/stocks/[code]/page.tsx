@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatYen } from "@/lib/candidates/format";
 import { computeChartGeometry } from "@/lib/stocks/chart";
@@ -31,6 +32,9 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         {d.name}（{d.code}）
       </h1>
       <p>市場: {d.market ?? "-"}</p>
+      <p>
+        <Link href={`/hypotheses/new?code=${encodeURIComponent(d.code)}`}>仮説を立てる</Link>
+      </p>
 
       <h2>指標{m ? `（${m.metricDate}）` : ""}</h2>
       {!m ? (
