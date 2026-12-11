@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { updateHypothesisStatus } from "@/lib/hypotheses/detail";
+import { loadHypothesis, updateHypothesisStatus } from "@/lib/hypotheses/detail";
+import { savePlan } from "@/lib/plan/store";
 import { validateHypothesisInput } from "@/lib/hypotheses/validate";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,6 +20,26 @@ export async function createHypothesis(
   const { error } = await supabase.from("hypotheses").insert(v.value);
   if (error) return { error: "保存できませんでした。時間をおいてもう一度試してください" };
   redirect("/hypotheses");
+}
+
+/** 売買計画を計算して保存する。code は仮説から読み直し、フォームの値は信用しない。 */
+export async function savePlanAction(
+  _prev: HypothesisFormState,
+  formData: FormData,
+): Promise<HypothesisFormState> {
+  const id = formData.get("id");
+  const supabase = await createClient();
+  const h = typeof id === "string" ? await loadHypothesis(supabase, id) : null;
+  if (!h) return { error: "仮説が見つかりません" };
+  const r = await savePlan(supabase, {
+    hypothesisId: h.id,
+    code: h.code,
+    entry: formData.get("entry"),
+    target: formData.get("target"),
+  });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/hypotheses/${h.id}`);
+  return { error: null };
 }
 
 /** 仮説の状態を更新して、詳細と一覧を読み直す。 */
