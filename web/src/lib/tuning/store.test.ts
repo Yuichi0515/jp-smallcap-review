@@ -62,20 +62,11 @@ describe("saveVersion", () => {
   });
 
   it("読み込みや挿入に失敗したら、内部のエラー文を出さずに失敗を返す", async () => {
-    const a = await saveVersion(
-      fake([{ error: { message: "secret" } }]).client,
-      "endo",
-      DEFAULT_PARAMS,
-      "",
-    );
-    expect(a).toEqual({ ok: false, error: expect.not.stringContaining("secret") });
-    const b = await saveVersion(
-      fake([{ data: [] }, { error: { message: "secret" } }]).client,
-      "endo",
-      DEFAULT_PARAMS,
-      "",
-    );
-    expect(b).toEqual({ ok: false, error: expect.not.stringContaining("secret") });
+    const e = { error: { message: "secret" } };
+    for (const results of [[e], [{ data: [] }, e]]) {
+      const r = await saveVersion(fake(results).client, "endo", DEFAULT_PARAMS, "");
+      expect(r).toEqual({ ok: false, error: expect.not.stringContaining("secret") });
+    }
   });
 });
 
@@ -100,16 +91,11 @@ describe("activateVersion", () => {
 
   it("id が UUID でない、または見つからないときは何も更新しない", async () => {
     const a = fake([]);
-    expect(await activateVersion(a.client, "endo", "x")).toEqual({
-      ok: false,
-      error: "版が見つかりません",
-    });
+    const notFound = { ok: false, error: "版が見つかりません" };
+    expect(await activateVersion(a.client, "endo", "x")).toEqual(notFound);
     expect(a.calls).toHaveLength(0);
     const b = fake([{ data: [] }]);
-    expect(await activateVersion(b.client, "endo", ID)).toEqual({
-      ok: false,
-      error: "版が見つかりません",
-    });
+    expect(await activateVersion(b.client, "endo", ID)).toEqual(notFound);
     expect(b.calls).toHaveLength(1);
   });
 

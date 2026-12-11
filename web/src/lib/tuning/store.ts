@@ -7,8 +7,9 @@ export const NOTE_MAX = 200;
 export type StoreResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SAVE_ERROR = "保存できませんでした。時間をおいてもう一度試してください";
-const ACTIVATE_ERROR = "有効にできませんでした。時間をおいてもう一度試してください";
+const RETRY = "。時間をおいてもう一度試してください";
+const SAVE_ERROR = `保存できませんでした${RETRY}`;
+const ACTIVATE_ERROR = `有効にできませんでした${RETRY}`;
 
 /**
  * 検証済みの条件を、次の版番号で `is_active = false` の新しい行として保存する。

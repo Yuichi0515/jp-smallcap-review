@@ -68,9 +68,7 @@ export function TuningForm({
             {m}
           </label>
         ))}
-        {state.errors["universe.markets"] && (
-          <span role="alert"> {state.errors["universe.markets"]}</span>
-        )}
+        {state.errors["universe.markets"] && <span role="alert"> {state.errors["universe.markets"]}</span>}
       </fieldset>
       {strategy === "endo" && (
         <p>
@@ -89,9 +87,7 @@ export function TuningForm({
           メモ: <input name="note" maxLength={NOTE_MAX} />
         </label>
       </p>
-      <button type="submit" disabled={pending}>
-        保存
-      </button>
+      <button type="submit" disabled={pending}>保存</button>
       {state.message && <p role="alert">{state.message}</p>}
     </form>
   );
@@ -104,9 +100,7 @@ export function ActivateButton({ strategy, id }: { strategy: Strategy; id: strin
     <form action={action}>
       <input type="hidden" name="strategy" value={strategy} />
       <input type="hidden" name="id" value={id} />
-      <button type="submit" disabled={pending}>
-        有効にする
-      </button>
+      <button type="submit" disabled={pending}>有効にする</button>
       {state.message && <span role="alert"> {state.message}</span>}
     </form>
   );
