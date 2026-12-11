@@ -4,7 +4,7 @@ name: AI sweep
 # 再開した実行も回数に数えるため、同じ issue が上限を超えて動くことはない（ai-implement.yml）。
 on:
   schedule:
-    - cron: "17 */4 * * *" # 4 時間おき
+    - cron: "*/15 * * * *" # 15 分おき
   workflow_dispatch:
 
 permissions:
