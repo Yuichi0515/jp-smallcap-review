@@ -39,12 +39,14 @@ AI が issue を実装し、別の AI がレビューし、CI がすべて通る
 
 ## 開発を速く進めるための運用（スレッドの Claude 向け）
 
+**この節は、project のスレッドで動く Claude 向けです。GitHub Actions 上の実装役とレビュー役は対象外で、それぞれのスキルの手順（`gh issue view`、`gh pr create` など）に従ってください。実装役は `gh api` を使えません。**
+
 - issue は、実装役が 1 回で 400 行以内に収められる大きさで最初から出す。目安は「画面 1 つ」「計算関数 1 つ」「保存処理 1 つ」。大きいと実装役が PR を出さずに止まり、分け直しで時間を失う。
 - 実装役は同時に 1 件しか動かない。動いていなければ、待機中の issue に `ai-task` を付けて次を始める。付けるのは同時に 2 件まで（1 件は順番待ち）。4 時間おきの見回りを待たない。
 - 確認は 20 分おきの予約（`send_later`）で行う。PR の `guard` が通信エラー（SSL や接続切れ）で赤のときは、`gh api -X POST repos/<owner>/<repo>/actions/workflows/guard.yml/dispatches -f ref=main -f 'inputs[pr]=<番号>'` で再実行する。
 - ゆっちさんが `human-approved` ラベルを付けると、`guard` は自動で再実行される。承認待ちの PR は、中身と確認してほしい点を最初に書いて、1 度だけ伝える。
 - 実装役が行数の上限で止まったときは、実装役の分け方の提案をそのまま使って issue を出し直し、元の issue は閉じる。動く実装は `ai/issue-<番号>` ブランチに残っているので、新しい issue の参考に書く。
-- `gh pr` や `gh workflow run` は GraphQL を使うため使えない。`gh api`（REST）を使う。
+- スレッドの Claude は、`gh pr` や `gh workflow run` が GraphQL を使うため使えないことがある。その場合は `gh api`（REST）を使う。
 
 ## 知見（振り返りで追記する）
 
