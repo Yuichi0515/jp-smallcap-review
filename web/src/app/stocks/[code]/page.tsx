@@ -1,0 +1,150 @@
+import { notFound } from "next/navigation";
+import { formatYen } from "@/lib/candidates/format";
+import { computeChartGeometry } from "@/lib/stocks/chart";
+import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
+import { createClient } from "@/lib/supabase/server";
+
+const W = 600;
+const H = 200;
+
+function fmt(v: number | null): string {
+  return v === null ? "-" : v.toFixed(2);
+}
+
+/** 比率（0.05 → 5.00%）。 */
+function pct(v: number | null): string {
+  return v === null ? "-" : `${(v * 100).toFixed(2)}%`;
+}
+
+/** 銘柄詳細の画面。存在しないコードは 404。 */
+export default async function StockPage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const supabase = await createClient();
+  const d = await loadStockDetail(supabase, decodeURIComponent(code));
+  if (!d) notFound();
+  const m = d.metrics;
+  const chart = computeChartGeometry(d.prices, W, H);
+
+  return (
+    <main>
+      <h1>
+        {d.name}（{d.code}）
+      </h1>
+      <p>市場: {d.market ?? "-"}</p>
+
+      <h2>指標{m ? `（${m.metricDate}）` : ""}</h2>
+      {!m ? (
+        <p>まだ指標がありません</p>
+      ) : (
+        <>
+          <dl>
+            <dt>時価総額</dt>
+            <dd>{formatYen(m.marketCap)}</dd>
+            <dt>PER</dt>
+            <dd>{fmt(m.per)}</dd>
+            <dt>PBR</dt>
+            <dd>{fmt(m.pbr)}</dd>
+            <dt>PSR</dt>
+            <dd>{fmt(m.psr)}</dd>
+            <dt>配当利回り</dt>
+            <dd>{pct(m.dividendYield)}</dd>
+            <dt>配当性向</dt>
+            <dd>{pct(m.payoutRatio)}</dd>
+            <dt>売上高成長率</dt>
+            <dd>{pct(m.growthRate)}</dd>
+            <dt>営業利益成長率</dt>
+            <dd>{pct(m.opGrowth)}</dd>
+            <dt>20日平均売買代金</dt>
+            <dd>{formatYen(m.avgTurnover20d)}</dd>
+            <dt>市場の体温</dt>
+            <dd>{m.temperature ?? "-"}</dd>
+            <dt>52週レンジ内の位置</dt>
+            <dd>{pct(m.position52w)}</dd>
+          </dl>
+
+          <h2>清原流</h2>
+          <dl>
+            <dt>究極のネットキャッシュ</dt>
+            <dd>{formatYen(m.netCashUltimate)}</dd>
+            <dt>ネットキャッシュ比率</dt>
+            <dd>{fmt(m.netCashRatio)}</dd>
+            <dt>判定</dt>
+            <dd>{m.kiyoharaLevel ?? "-"}</dd>
+            <dt>警告フラグ</dt>
+            <dd>{m.flags.length > 0 ? m.flags.join("、") : "なし"}</dd>
+          </dl>
+        </>
+      )}
+
+      <h2>株価の推移（直近 {d.prices.length} 営業日の終値）</h2>
+      {chart ? (
+        <>
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            width={W}
+            height={H}
+            role="img"
+            aria-label="終値の折れ線グラフ"
+          >
+            <polyline points={chart.points} fill="none" stroke="currentColor" strokeWidth={1.5} />
+          </svg>
+          <p>
+            最安 {chart.min.toLocaleString()} 円 / 最高 {chart.max.toLocaleString()} 円
+          </p>
+        </>
+      ) : (
+        <p>株価がありません</p>
+      )}
+
+      <h2>短期見通し</h2>
+      <h3>答え合わせ前</h3>
+      {d.pending.length === 0 ? (
+        <p>ありません</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>時間軸</th>
+              <th>期日</th>
+              <th>想定レンジ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.pending.map((f) => (
+              <tr key={`${f.horizon}-${f.dueDate}`}>
+                <td>{HORIZON_LABELS[f.horizon] ?? f.horizon}</td>
+                <td>{f.dueDate}</td>
+                <td>
+                  {f.rangeLow ?? "-"} 〜 {f.rangeHigh ?? "-"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h3>的中率（答え合わせ済み）</h3>
+      {d.stats.length === 0 ? (
+        <p>まだありません</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>時間軸</th>
+              <th>件数</th>
+              <th>的中率</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.stats.map((s) => (
+              <tr key={s.horizon}>
+                <td>{HORIZON_LABELS[s.horizon] ?? s.horizon}</td>
+                <td>{s.total}</td>
+                <td>{(s.hitRate * 100).toFixed(0)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </main>
+  );
+}
