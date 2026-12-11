@@ -5,12 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { loadConditionVersions, loadPreviewData } from "@/lib/tuning/data";
 import { findVersion, formatDateTime, parseVersion } from "@/lib/tuning/format";
 import { previewChange } from "@/lib/tuning/preview";
+import { ActivateButton, TuningForm } from "./tuning-form";
 
 /** チューニング画面。戦略ごとの版の一覧と、選んだ版の条件のプレビュー。 */
 export default async function TuningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ strategy?: string | string[]; version?: string | string[] }>;
+  searchParams: Promise<{ strategy?: string | string[]; version?: string | string[]; edit?: string | string[] }>;
 }) {
   const sp = await searchParams;
   const strategy = parseStrategy(sp.strategy);
@@ -74,6 +75,26 @@ export default async function TuningPage({
             ))}
           </tbody>
         </table>
+      )}
+      {selected && (
+        <>
+          {!selected.isActive && <ActivateButton strategy={strategy} id={selected.id} />}
+          {sp.edit === "1" ? (
+            <TuningForm
+              key={selected.id}
+              strategy={strategy}
+              baseId={selected.id}
+              baseVersion={selected.version}
+              params={selected.params}
+            />
+          ) : (
+            <p>
+              <Link href={`/tuning?strategy=${strategy}&version=${selected.version}&edit=1`}>
+                複製して編集
+              </Link>
+            </p>
+          )}
+        </>
       )}
       {sp.version !== undefined && !selected && <p>指定された版が見つかりません</p>}
       {selected && !active && <p>有効な版がないため、プレビューを出せません</p>}
