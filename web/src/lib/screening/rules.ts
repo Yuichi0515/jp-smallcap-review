@@ -115,7 +115,7 @@ function isNone(v: unknown): v is null | undefined {
 }
 
 /** ユニバースから除く理由（上から順に判定し、最初に当たったもの）。 */
-function exclusionReason(s: StockRow, p: UniverseParams): string | null {
+export function exclusionReason(s: StockRow, p: UniverseParams): string | null {
   if (isNone(s.market_cap) || s.market_cap >= p.max_market_cap) {
     return "market_cap";
   }
