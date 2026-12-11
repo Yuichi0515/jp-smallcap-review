@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "./actions";
 
@@ -11,6 +12,9 @@ export default async function HomePage() {
     <main>
       <h1>ホーム</h1>
       <p>ログイン中: {user?.email}</p>
+      <p>
+        <Link href="/tuning">チューニング</Link>
+      </p>
       <form action={logout}>
         <button type="submit">ログアウト</button>
       </form>
