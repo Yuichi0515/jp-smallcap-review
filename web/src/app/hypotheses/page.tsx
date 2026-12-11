@@ -39,7 +39,9 @@ export default async function HypothesesPage() {
                       <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{h.code}</Link>
                     </td>
                     <td>{h.name ?? "-"}</td>
-                    <td>{h.excerpt}</td>
+                    <td>
+                      <Link href={`/hypotheses/${h.id}`}>{h.excerpt}</Link>
+                    </td>
                     <td>{h.createdDate}</td>
                   </tr>
                 ))}
