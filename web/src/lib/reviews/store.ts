@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { validateReviewInput } from "./validate";
+import { validateAiResult, validateReviewInput } from "./validate";
 
 export type ReviewRow = {
   id: string;
   periodStart: string;
   periodEnd: string;
   body: string | null;
+  aiResult: string | null;
 };
 
 type Raw = {
@@ -13,6 +14,7 @@ type Raw = {
   period_start: string;
   period_end: string;
   body: string | null;
+  ai_result: string | null;
 };
 
 const SAVE_ERROR = "保存できませんでした。時間をおいてもう一度試してください";
@@ -21,7 +23,7 @@ const SAVE_ERROR = "保存できませんでした。時間をおいてもう一
 export async function loadReviews(supabase: SupabaseClient): Promise<ReviewRow[]> {
   const res = await supabase
     .from("reviews")
-    .select("id, period_start, period_end, body")
+    .select("id, period_start, period_end, body, ai_result")
     .order("period_start", { ascending: false })
     .order("created_at", { ascending: false });
   if (res.error) throw new Error(`振り返りを読めませんでした: ${res.error.message}`);
@@ -30,6 +32,7 @@ export async function loadReviews(supabase: SupabaseClient): Promise<ReviewRow[]
     periodStart: r.period_start,
     periodEnd: r.period_end,
     body: r.body,
+    aiResult: r.ai_result,
   }));
 }
 
@@ -46,4 +49,23 @@ export async function saveReview(
     body: v.value.body,
   });
   return error ? { ok: false, error: SAVE_ERROR } : { ok: true };
+}
+
+/** 貼り戻した分析結果を ai_result に保存する。 */
+export async function saveAiResult(
+  supabase: SupabaseClient,
+  id: unknown,
+  text: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (typeof id !== "string" || !id) return { ok: false, error: "振り返りが見つかりません" };
+  const v = validateAiResult(text);
+  if (!v.ok) return v;
+  const { data, error } = await supabase
+    .from("reviews")
+    .update({ ai_result: v.value })
+    .eq("id", id)
+    .select("id");
+  if (error) return { ok: false, error: SAVE_ERROR };
+  if (!data || data.length === 0) return { ok: false, error: "振り返りが見つかりません" };
+  return { ok: true };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPeriod,validateReviewInput } from "./validate";
+import { defaultPeriod, validateAiResult, validateReviewInput } from "./validate";
 
 describe("defaultPeriod", () => {
   it("水曜なら、その週の月曜から日曜", () => {
@@ -35,5 +35,13 @@ describe("validateReviewInput", () => {
   it("本文が空、長すぎるときはエラー", () => {
     expect(validateReviewInput({ ...ok, body: "  " }).ok).toBe(false);
     expect(validateReviewInput({ ...ok, body: "あ".repeat(5001) }).ok).toBe(false);
+  });
+});
+
+describe("validateAiResult", () => {
+  it("空はエラー、通常は trim して通す", () => {
+    expect(validateAiResult(" ").ok).toBe(false);
+    expect(validateAiResult(" 分析 ")).toEqual({ ok: true, value: "分析" });
+    expect(validateAiResult("あ".repeat(20001)).ok).toBe(false);
   });
 });

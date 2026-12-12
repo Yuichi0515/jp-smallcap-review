@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { loadReviews, saveReview } from "./store";
+import { loadReviews, saveAiResult, saveReview } from "./store";
 
 function fake(result: { data?: unknown; error: unknown }) {
   const calls: [string, unknown[]][] = [];
@@ -25,13 +25,15 @@ function fake(result: { data?: unknown; error: unknown }) {
 describe("loadReviews", () => {
   it("reviews を新しい順に読んで整える", async () => {
     const { client, calls } = fake({
-      data: [{ id: "r1", period_start: "2026-12-07", period_end: "2026-12-13", body: "b" }],
+      data: [
+        { id: "r1", period_start: "2026-12-07", period_end: "2026-12-13", body: "b", ai_result: null },
+      ],
       error: null,
     });
     const rows = await loadReviews(client);
     expect(calls).toContainEqual(["order", ["period_start", { ascending: false }]]);
     expect(rows).toEqual([
-      { id: "r1", periodStart: "2026-12-07", periodEnd: "2026-12-13", body: "b" },
+      { id: "r1", periodStart: "2026-12-07", periodEnd: "2026-12-13", body: "b", aiResult: null },
     ]);
   });
   it("読めなければ例外", async () => {
@@ -68,5 +70,20 @@ describe("saveReview", () => {
     const { client } = fake({ error: { message: "secret" } });
     const r = await saveReview(client, { periodStart: "2026-12-07", periodEnd: "2026-12-07", body: "b" });
     expect(r).toEqual({ ok: false, error: expect.not.stringContaining("secret") });
+  });
+});
+
+describe("saveAiResult", () => {
+  it("ai_result を更新する", async () => {
+    const { client, calls } = fake({ data: [{ id: "r1" }], error: null });
+    expect(await saveAiResult(client, "r1", "結果")).toEqual({ ok: true });
+    expect(calls).toContainEqual(["update", [{ ai_result: "結果" }]]);
+    expect(calls).toContainEqual(["eq", ["id", "r1"]]);
+  });
+  it("対象が無い、空のときはエラー", async () => {
+    const none = fake({ data: [], error: null });
+    expect((await saveAiResult(none.client, "r1", "結果")).ok).toBe(false);
+    const empty = fake({ data: [{ id: "r1" }], error: null });
+    expect((await saveAiResult(empty.client, "r1", " ")).ok).toBe(false);
   });
 });

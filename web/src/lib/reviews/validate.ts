@@ -1,4 +1,5 @@
 export const BODY_MAX_LENGTH = 5000;
+export const AI_RESULT_MAX_LENGTH = 20000;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -46,4 +47,16 @@ export function validateReviewInput(input: {
     return { ok: false, error: `本文は ${BODY_MAX_LENGTH} 文字までです` };
   }
   return { ok: true, value: { periodStart, periodEnd, body } };
+}
+
+/** 貼り戻す分析結果を検証する。 */
+export function validateAiResult(
+  input: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  const v = typeof input === "string" ? input.trim() : "";
+  if (!v) return { ok: false, error: "分析結果を貼り付けてください" };
+  if (v.length > AI_RESULT_MAX_LENGTH) {
+    return { ok: false, error: `分析結果は ${AI_RESULT_MAX_LENGTH} 文字までです` };
+  }
+  return { ok: true, value: v };
 }
