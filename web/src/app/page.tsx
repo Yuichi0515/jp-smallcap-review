@@ -27,7 +27,10 @@ export default async function HomePage() {
         <Link href="/candidates" style={{ marginRight: "1rem" }}>
           候補
         </Link>
-        <Link href="/tuning">チューニング</Link>
+        <Link href="/tuning" style={{ marginRight: "1rem" }}>
+          チューニング
+        </Link>
+        <Link href="/reviews">振り返り</Link>
       </nav>
 
       <h2>資金</h2>
