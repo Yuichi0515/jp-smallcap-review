@@ -1,0 +1,123 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
+import { buildHoldingRows, loadHome } from "./load";
+
+type Res = { data?: unknown; error?: unknown; count?: number | null };
+
+/** from(table) ごとに、順番に返す結果を決めるだけの偽の Supabase。 */
+function fakeSupabase(results: Record<string, Res[]>) {
+  const client = {
+    from(table: string) {
+      const result = results[table].shift()!;
+      const q: Record<string, unknown> = {
+        then: (res: (v: unknown) => unknown) => Promise.resolve(result).then(res),
+      };
+      for (const op of ["select", "eq", "in", "order", "limit"]) q[op] = () => q;
+      return q;
+    },
+  };
+  return client as unknown as SupabaseClient;
+}
+
+describe("buildHoldingRows", () => {
+  it("最新の終値と損切りラインから、損切り・目標までの距離を出す", () => {
+    const rows = buildHoldingRows(
+      [{ code: "1111", amount: 40000 }],
+      [{ code: "1111", entry_price: 1000, stop_loss_pct: 20, target_price: 1300 }],
+      [
+        { code: "1111", close: 820 },
+        { code: "1111", close: 900 },
+      ],
+    );
+    expect(rows[0].close).toBe(820);
+    expect(rows[0].stop).toBe(800);
+    expect(rows[0].distance?.nearStop).toBe(true);
+    expect(rows[0].distance?.stopBroken).toBe(false);
+  });
+
+  it("損切りを割れたら stopBroken、目標に届いたら targetReached", () => {
+    const rows = buildHoldingRows(
+      [
+        { code: "1111", amount: 1 },
+        { code: "2222", amount: 1 },
+      ],
+      [
+        { code: "1111", entry_price: 1000, stop_loss_pct: 20, target_price: null },
+        { code: "2222", entry_price: 1000, stop_loss_pct: 20, target_price: 1200 },
+      ],
+      [
+        { code: "1111", close: 790 },
+        { code: "2222", close: 1250 },
+      ],
+    );
+    expect(rows[0].distance?.stopBroken).toBe(true);
+    expect(rows[1].distance?.targetReached).toBe(true);
+  });
+
+  it("日足や想定エントリー価格が無ければ距離は null", () => {
+    const rows = buildHoldingRows(
+      [{ code: "1111", amount: 1 }],
+      [{ code: "1111", entry_price: null, stop_loss_pct: null, target_price: null }],
+      [],
+    );
+    expect(rows[0]).toMatchObject({ close: null, stop: null, distance: null });
+  });
+});
+
+describe("loadHome", () => {
+  it("使っている額・保有数・今日の候補数を返す", async () => {
+    const client = fakeSupabase({
+      plans: [
+        {
+          data: [
+            { code: "1111", budget_jpy: "30000" },
+            { code: "2222", budget_jpy: 20000 },
+          ],
+          error: null,
+        },
+        {
+          data: [
+            { code: "1111", entry_price: 1000, stop_loss_pct: 20, target_price: null },
+            { code: "2222", entry_price: 500, stop_loss_pct: 20, target_price: null },
+          ],
+          error: null,
+        },
+      ],
+      daily_prices: [
+        {
+          data: [
+            { code: "1111", close: 1100 },
+            { code: "2222", close: 450 },
+          ],
+          error: null,
+        },
+      ],
+      candidates: [
+        { data: [{ run_date: "2026-12-11" }], error: null },
+        { count: 7, error: null },
+      ],
+    });
+    const home = await loadHome(client);
+    expect(home.used).toBe(50000);
+    expect(home.holdingCount).toBe(2);
+    expect(home.capital).toBe(200000);
+    expect(home.maxPositions).toBe(5);
+    expect(home.runDate).toBe("2026-12-11");
+    expect(home.candidateCount).toBe(7);
+    expect(home.holdings[1].close).toBe(450);
+  });
+
+  it("保有も候補も無ければ 0 件", async () => {
+    const client = fakeSupabase({
+      plans: [{ data: [], error: null }],
+      candidates: [{ data: [], error: null }],
+    });
+    const home = await loadHome(client);
+    expect(home).toMatchObject({ used: 0, holdingCount: 0, runDate: null, candidateCount: 0 });
+  });
+
+  it("読み込みに失敗したら例外にする", async () => {
+    const client = fakeSupabase({ plans: [{ data: null, error: { message: "boom" } }] });
+    await expect(loadHome(client)).rejects.toThrow("boom");
+  });
+});
