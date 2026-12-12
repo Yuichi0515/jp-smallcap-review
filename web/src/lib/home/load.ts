@@ -1,0 +1,123 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { calcDistance, type Distance, PLAN_DEFAULTS } from "@/lib/plan/calc";
+import { loadHoldings } from "@/lib/plan/store";
+
+export type HoldingRow = {
+  code: string;
+  /** 取得に使った額（円） */
+  amount: number;
+  /** 最新の終値。日足が無ければ null */
+  close: number | null;
+  /** 損切りライン。想定エントリー価格が無ければ null */
+  stop: number | null;
+  target: number | null;
+  /** 終値と損切りラインが揃うときだけ入る */
+  distance: Distance | null;
+};
+
+export type HomeData = {
+  capital: number;
+  maxPositions: number;
+  used: number;
+  holdingCount: number;
+  holdings: HoldingRow[];
+  /** 今日（最新の run_date）。候補が無ければ null */
+  runDate: string | null;
+  candidateCount: number;
+};
+
+type RawPlan = {
+  code: string;
+  entry_price: number | string | null;
+  stop_loss_pct: number | string | null;
+  target_price: number | string | null;
+};
+
+type RawPrice = { code: string; close: number | string | null };
+
+function num(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** 損切りライン = 想定エントリー価格 × (1 - 損切り率 / 100)。prices は trade_date の降順。 */
+export function buildHoldingRows(
+  amounts: { code: string; amount: number }[],
+  plans: RawPlan[],
+  prices: RawPrice[],
+): HoldingRow[] {
+  const closeByCode = new Map<string, number>();
+  for (const p of prices) {
+    const c = num(p.close);
+    if (c !== null && c > 0 && !closeByCode.has(p.code)) closeByCode.set(p.code, c);
+  }
+  const planByCode = new Map(plans.map((p) => [p.code, p]));
+  return amounts.map(({ code, amount }) => {
+    const plan = planByCode.get(code);
+    const entry = num(plan?.entry_price);
+    const pct = num(plan?.stop_loss_pct) ?? PLAN_DEFAULTS.stopLossPct * 100;
+    const stop = entry !== null && entry > 0 ? entry * (1 - pct / 100) : null;
+    const target = num(plan?.target_price);
+    const close = closeByCode.get(code) ?? null;
+    const distance = close !== null && stop !== null ? calcDistance({ close, stop, target }) : null;
+    return { code, amount, close, stop, target, distance };
+  });
+}
+
+/** ホームに出す資金・保有・今日の候補数を読む。 */
+export async function loadHome(supabase: SupabaseClient): Promise<HomeData> {
+  const holdings = await loadHoldings(supabase);
+  const used = holdings.reduce((s, h) => s + h.avg_cost * h.qty, 0);
+  const codes = holdings.map((h) => h.code);
+
+  let rows: HoldingRow[] = [];
+  if (codes.length > 0) {
+    const plansRes = await supabase
+      .from("plans")
+      .select("code, entry_price, stop_loss_pct, target_price")
+      .eq("status", "holding")
+      .in("code", codes);
+    if (plansRes.error) throw new Error(`計画を読めませんでした: ${plansRes.error.message}`);
+    const pricesRes = await supabase
+      .from("daily_prices")
+      .select("code, close")
+      .in("code", codes)
+      .order("trade_date", { ascending: false })
+      .limit(codes.length * 5);
+    if (pricesRes.error) throw new Error(`株価を読めませんでした: ${pricesRes.error.message}`);
+    rows = buildHoldingRows(
+      holdings.map((h) => ({ code: h.code, amount: h.avg_cost * h.qty })),
+      (plansRes.data ?? []) as unknown as RawPlan[],
+      (pricesRes.data ?? []) as unknown as RawPrice[],
+    );
+  }
+
+  const latest = await supabase
+    .from("candidates")
+    .select("run_date")
+    .order("run_date", { ascending: false })
+    .limit(1);
+  if (latest.error) throw new Error(`候補の実行日を読めませんでした: ${latest.error.message}`);
+  const runDate = (latest.data?.[0] as { run_date: string } | undefined)?.run_date ?? null;
+
+  let candidateCount = 0;
+  if (runDate) {
+    const cnt = await supabase
+      .from("candidates")
+      .select("code", { count: "exact", head: true })
+      .eq("run_date", runDate);
+    if (cnt.error) throw new Error(`候補の数を読めませんでした: ${cnt.error.message}`);
+    candidateCount = cnt.count ?? 0;
+  }
+
+  return {
+    capital: PLAN_DEFAULTS.capital,
+    maxPositions: PLAN_DEFAULTS.maxPositions,
+    used,
+    holdingCount: holdings.length,
+    holdings: rows,
+    runDate,
+    candidateCount,
+  };
+}
