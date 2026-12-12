@@ -67,5 +67,8 @@ jobs:
           done
           # GITHUB_TOKEN のマージでは push の CI が動かないため、main の CI を明示的に走らせる
           gh workflow run ci.yml --repo "$repo" --ref main
+          # 定期実行（schedule）は GitHub の負荷で何時間も遅れるため、マージの直後に見回りを起動して、
+          # 待機中の次の issue をすぐ始める（実装役が動いていれば見回りは何もしない）
+          gh workflow run ai-sweep.yml --repo "$repo" --ref main || echo "::warning::見回りを起動できませんでした"
         env:
           AI_AUTO_MERGE: ${{ vars.AI_AUTO_MERGE }}
