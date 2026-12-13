@@ -21,21 +21,14 @@ class FakeQuery:
     def select(self, cols):
         return self
 
-    def eq(self, k, v):
-        self.filters.append((k, "eq", v))
-        return self
+    def _filter(op):
+        def add(self, k, v):
+            self.filters.append((k, op, v))
+            return self
 
-    def lt(self, k, v):
-        self.filters.append((k, "lt", v))
-        return self
+        return add
 
-    def lte(self, k, v):
-        self.filters.append((k, "lte", v))
-        return self
-
-    def in_(self, k, v):
-        self.filters.append((k, "in", v))
-        return self
+    eq, lt, lte, in_ = _filter("eq"), _filter("lt"), _filter("lte"), _filter("in")
 
     def order(self, k, desc=False):
         self.key, self.desc = k, desc
@@ -139,17 +132,13 @@ def test_同じ日に2回実行しても件数が増えない(capsys):
     assert "通知を 0 件作りました" in capsys.readouterr().out
 
 
-def test_終値が無い銘柄は判定から外れる():
-    """その日の終値が無い銘柄は判定から外す。"""
-    db = make_db()
-    db.tables["daily_prices"] = []
-    assert run.load_plans(db, "u1", DATE) == []
-
-
-def test_closedの計画は読まない():
-    """status が holding か planned の行だけを読む。"""
+def test_終値が無い銘柄とclosedの計画は読まない():
+    """終値が無い銘柄は外し、status が holding か planned の行だけを読む。"""
     db = make_db()
     db.tables["plans"][0]["status"] = "closed"
+    assert run.load_plans(db, "u1", DATE) == []
+    db = make_db()
+    db.tables["daily_prices"] = []
     assert run.load_plans(db, "u1", DATE) == []
 
 

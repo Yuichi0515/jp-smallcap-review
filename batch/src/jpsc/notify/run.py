@@ -79,30 +79,17 @@ def load_volumes(supabase: Any, codes: list[str], date: str) -> dict[str, list[f
     return out
 
 
+def _metric(supabase: Any, code: str) -> Any:
+    return supabase.table("metrics_daily").select("kiyohara_level").eq("code", code)
+
+
 def load_kiyohara_levels(supabase: Any, codes: list[str], date: str) -> dict[str, list[str | None]]:
     """[前の判定, その日の判定]。前はその日より前でいちばん新しいもの。"""
     out: dict[str, list[str | None]] = {}
     for code in codes:
-        today = (
-            supabase.table("metrics_daily")
-            .select("kiyohara_level")
-            .eq("code", code)
-            .eq("metric_date", date)
-            .execute()
-            .data
-            or []
-        )
-        prev = (
-            supabase.table("metrics_daily")
-            .select("kiyohara_level")
-            .eq("code", code)
-            .lt("metric_date", date)
-            .order("metric_date", desc=True)
-            .limit(1)
-            .execute()
-            .data
-            or []
-        )
+        today = _metric(supabase, code).eq("metric_date", date).execute().data or []
+        before = _metric(supabase, code).lt("metric_date", date)
+        prev = before.order("metric_date", desc=True).limit(1).execute().data or []
         out[code] = [
             prev[0].get("kiyohara_level") if prev else None,
             today[0].get("kiyohara_level") if today else None,
