@@ -66,6 +66,15 @@ GitHub Pro にした場合は、**Settings → Rules → Rulesets** で main に
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`（公開用の鍵。`sb_secret_` で始まる秘密の鍵や service_role の鍵は入れない）
 4. 表示された URL を開き、1 で作った自分のユーザーでログインできれば完了です。
 
+## 6. 通知（M4）
+
+日次バッチ（Batch screening）の最後に、通知を判定して `notifications` に保存し、スマホに送ります。鍵が無いあいだは送信を飛ばし、通知は Web の `/notifications` で見られます。
+
+1. [Firebase コンソール](https://console.firebase.google.com/) でプロジェクトを作ります。
+2. **プロジェクトの設定 → サービス アカウント** で「新しい秘密鍵を生成」を押し、JSON をダウンロードします。
+3. GitHub Secrets に `FIREBASE_SERVICE_ACCOUNT` として、JSON の中身を全部貼り付けます。
+4. スマホで受け取るには、M5 の Android アプリで端末を登録します（`devices`）。
+
 ## あとで必要になるもの
 
 | いつ | 何を |

@@ -1,7 +1,7 @@
 name: Batch screening
 
 # 日次処理（Batch daily）が成功したあとに、その日のスクリーニング（候補の保存）と、
-# 短期見通しの保存・答え合わせを行う。手動でも実行できる。
+# 短期見通しの保存・答え合わせ、通知の判定と送信を行う。手動でも実行できる。
 on:
   workflow_run:
     workflows: ["Batch daily"]
@@ -63,3 +63,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python -m jpsc.forecast --date "${{ steps.date.outputs.date }}"
+      - name: 通知の判定と保存
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m jpsc.notify --date "${{ steps.date.outputs.date }}"
+      - name: 通知をスマホに送る（鍵が無ければ送信を飛ばす）
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python -m jpsc.notify.send --date "${{ steps.date.outputs.date }}"
