@@ -30,7 +30,10 @@ export default async function HomePage() {
         <Link href="/tuning" style={{ marginRight: "1rem" }}>
           チューニング
         </Link>
-        <Link href="/reviews">振り返り</Link>
+        <Link href="/reviews" style={{ marginRight: "1rem" }}>
+          振り返り
+        </Link>
+        <Link href="/import">保有の取り込み</Link>
       </nav>
 
       <h2>資金</h2>
