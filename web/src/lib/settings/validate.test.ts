@@ -5,8 +5,16 @@ import {
   parseStopPct,
   RATIO_ERROR,
   STOP_PCT_ERROR,
+  toPercent,
   validateSettings,
 } from "./validate";
+
+describe("toPercent", () => {
+  it("保存された小数を画面の % にする（0.03 は 3）", () => {
+    expect(toPercent(0.03)).toBe(3);
+    expect(toPercent(0.075)).toBe(7.5);
+  });
+});
 
 describe("parseStopPct（損切り接近のしきい値）", () => {
   it("0 は保存せずエラー、0 より大きく 50 以下は通る（0、50、50.1 の境界）", () => {
