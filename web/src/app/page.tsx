@@ -38,6 +38,9 @@ export default async function HomePage() {
         <Link href="/import" style={{ marginRight: "1rem" }}>
           保有の取り込み
         </Link>
+        <Link href="/settings" style={{ marginRight: "1rem" }}>
+          設定
+        </Link>
         <Link href="/notifications">通知（未読 {unread}）</Link>
       </nav>
 

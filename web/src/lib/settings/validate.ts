@@ -25,6 +25,11 @@ export function parseStopPct(raw: string | undefined): { value: number } | { err
   return { value: Number((v / 100).toFixed(6)) };
 }
 
+/** 保存されている小数のしきい値を画面用の % にする（0.03 → 3）。 */
+export function toPercent(fraction: number): number {
+  return Number((fraction * 100).toFixed(4));
+}
+
 /** 出来高急増の倍率を検証する。1 以上。 */
 export function parseRatio(raw: string | undefined): { value: number } | { error: string } {
   const v = toNumber(raw);
