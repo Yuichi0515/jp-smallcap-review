@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatYen } from "@/lib/candidates/format";
 import { loadHome } from "@/lib/home/load";
+import { loadUnreadCount } from "@/lib/notifications/store";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "./actions";
 
@@ -15,6 +16,7 @@ export default async function HomePage() {
     data: { user },
   } = await supabase.auth.getUser();
   const home = await loadHome(supabase);
+  const unread = await loadUnreadCount(supabase);
 
   return (
     <main>
@@ -33,7 +35,10 @@ export default async function HomePage() {
         <Link href="/reviews" style={{ marginRight: "1rem" }}>
           振り返り
         </Link>
-        <Link href="/import">保有の取り込み</Link>
+        <Link href="/import" style={{ marginRight: "1rem" }}>
+          保有の取り込み
+        </Link>
+        <Link href="/notifications">通知（未読 {unread}）</Link>
       </nav>
 
       <h2>資金</h2>
