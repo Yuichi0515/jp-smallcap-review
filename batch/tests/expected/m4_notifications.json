@@ -1,0 +1,90 @@
+{
+ "default_rules": {
+  "stop_loss": {"enabled": true, "priority": "high", "near_stop_pct": 0.03},
+  "target": {"enabled": true, "priority": "high"},
+  "new_candidate": {"enabled": true, "priority": "mid"},
+  "kiyohara_change": {"enabled": true, "priority": "mid"},
+  "volume_surge": {"enabled": true, "priority": "mid", "ratio": 3.0, "days": 20},
+  "review_due": {"enabled": true, "priority": "low", "weekly_weekday": 4, "monthly": true}
+ },
+ "judge_cases": [
+  {"name": "N1 保有の損切り接近・割れと目標到達（監視・終了した計画は対象外）",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [{"code": "1001", "name": "テストA", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 820}, {"code": "1002", "name": "テストB", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1003", "name": "テストC", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 1300}, {"code": "1004", "name": "テストD", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "1005", "name": "テストE", "status": "planned", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1006", "name": "テストF", "status": "closed", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1007", "name": "テストG", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 970}, {"code": "1008", "name": "テストH", "status": "holding", "entry_price": 1000, "stop_loss_pct": 3, "target_price": null, "close": 1000}], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "stop_loss", "code": "1001", "priority": "high", "title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円", "detail": {"state": "near", "close": 820, "stop_price": 800, "stop_distance": 0.02439}, "dedupe_key": "stop_loss:1001:2026-12-10"},
+    {"type": "stop_loss", "code": "1002", "priority": "high", "title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円", "detail": {"state": "broken", "close": 790, "stop_price": 800, "stop_distance": -0.012658}, "dedupe_key": "stop_loss:1002:2026-12-10"},
+    {"type": "stop_loss", "code": "1008", "priority": "high", "title": "テストH（1008）損切りまで 3.0%", "body": "終値 1,000 円、損切りライン 970 円", "detail": {"state": "near", "close": 1000, "stop_price": 970, "stop_distance": 0.03}, "dedupe_key": "stop_loss:1008:2026-12-10"},
+    {"type": "target", "code": "1003", "priority": "high", "title": "テストC（1003）目標価格に到達", "body": "終値 1,300 円、目標価格 1,300 円", "detail": {"close": 1300, "target_price": 1300}, "dedupe_key": "target:1003:2026-12-10"}
+   ]},
+  {"name": "N2 損切りの通知をオフ、目標の優先度を中に変更",
+   "input": {"date": "2026-12-10", "rules": {"stop_loss": {"enabled": false}, "target": {"priority": "mid"}}, "plans": [{"code": "1001", "name": "テストA", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 820}, {"code": "1002", "name": "テストB", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1003", "name": "テストC", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 1300}, {"code": "1004", "name": "テストD", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "1005", "name": "テストE", "status": "planned", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1006", "name": "テストF", "status": "closed", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1007", "name": "テストG", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 970}, {"code": "1008", "name": "テストH", "status": "holding", "entry_price": 1000, "stop_loss_pct": 3, "target_price": null, "close": 1000}], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "target", "code": "1003", "priority": "mid", "title": "テストC（1003）目標価格に到達", "body": "終値 1,300 円、目標価格 1,300 円", "detail": {"close": 1300, "target_price": 1300}, "dedupe_key": "target:1003:2026-12-10"}
+   ]},
+  {"name": "N3 損切り接近のしきい値を 20% に変更（ちょうど 20% も含む）",
+   "input": {"date": "2026-12-10", "rules": {"stop_loss": {"near_stop_pct": 0.2}}, "plans": [{"code": "1001", "name": "テストA", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 820}, {"code": "1002", "name": "テストB", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1003", "name": "テストC", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": 1300, "close": 1300}, {"code": "1004", "name": "テストD", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "1005", "name": "テストE", "status": "planned", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1006", "name": "テストF", "status": "closed", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 790}, {"code": "1007", "name": "テストG", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 970}, {"code": "1008", "name": "テストH", "status": "holding", "entry_price": 1000, "stop_loss_pct": 3, "target_price": null, "close": 1000}], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "stop_loss", "code": "1001", "priority": "high", "title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円", "detail": {"state": "near", "close": 820, "stop_price": 800, "stop_distance": 0.02439}, "dedupe_key": "stop_loss:1001:2026-12-10"},
+    {"type": "stop_loss", "code": "1002", "priority": "high", "title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円", "detail": {"state": "broken", "close": 790, "stop_price": 800, "stop_distance": -0.012658}, "dedupe_key": "stop_loss:1002:2026-12-10"},
+    {"type": "stop_loss", "code": "1004", "priority": "high", "title": "テストD（1004）損切りまで 20.0%", "body": "終値 1,000 円、損切りライン 800 円", "detail": {"state": "near", "close": 1000, "stop_price": 800, "stop_distance": 0.2}, "dedupe_key": "stop_loss:1004:2026-12-10"},
+    {"type": "stop_loss", "code": "1007", "priority": "high", "title": "テストG（1007）損切りまで 17.5%", "body": "終値 970 円、損切りライン 800 円", "detail": {"state": "near", "close": 970, "stop_price": 800, "stop_distance": 0.175258}, "dedupe_key": "stop_loss:1007:2026-12-10"},
+    {"type": "stop_loss", "code": "1008", "priority": "high", "title": "テストH（1008）損切りまで 3.0%", "body": "終値 1,000 円、損切りライン 970 円", "detail": {"state": "near", "close": 1000, "stop_price": 970, "stop_distance": 0.03}, "dedupe_key": "stop_loss:1008:2026-12-10"},
+    {"type": "target", "code": "1003", "priority": "high", "title": "テストC（1003）目標価格に到達", "body": "終値 1,300 円、目標価格 1,300 円", "detail": {"close": 1300, "target_price": 1300}, "dedupe_key": "target:1003:2026-12-10"}
+   ]},
+  {"name": "N4 出来高急増（保有と監視。ちょうど 3 倍を含む。前 20 日が足りない・平均 0 は対象外）",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [{"code": "2001", "name": "テストI", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "2002", "name": "テストJ", "status": "planned", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "2003", "name": "テストK", "status": "closed", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "2004", "name": "テストL", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "2005", "name": "テストM", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "2006", "name": "テストN", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}], "volumes": {"2001": [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 30000], "2002": [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 50000], "2003": [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 50000], "2004": [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 100000], "2005": [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 29999], "2006": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50000]}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "volume_surge", "code": "2001", "priority": "mid", "title": "テストI（2001）出来高が 20 日平均の 3.0 倍", "body": "出来高 30,000 株（20 日平均 10,000 株）", "detail": {"volume": 30000, "avg_volume": 10000, "volume_ratio": 3.0}, "dedupe_key": "volume_surge:2001:2026-12-10"},
+    {"type": "volume_surge", "code": "2002", "priority": "mid", "title": "テストJ（2002）出来高が 20 日平均の 5.0 倍", "body": "出来高 50,000 株（20 日平均 10,000 株）", "detail": {"volume": 50000, "avg_volume": 10000, "volume_ratio": 5.0}, "dedupe_key": "volume_surge:2002:2026-12-10"}
+   ]},
+  {"name": "N5 清原流の判定変化（入った・外れた。前日の判定が無ければ対象外）",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [{"code": "3001", "name": "テストO", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "3002", "name": "テストP", "status": "planned", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "3003", "name": "テストQ", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "3004", "name": "テストR", "status": "holding", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}, {"code": "3005", "name": "テストS", "status": "closed", "entry_price": 1000, "stop_loss_pct": 20, "target_price": null, "close": 1000}], "volumes": {}, "kiyohara_levels": {"3001": ["none", "ultimate_1x"], "3002": ["ultimate_1x", "none"], "3003": ["ultimate_1x", "ultimate_1x"], "3004": [null, "ultimate_1x"], "3005": ["none", "ultimate_1x"]}, "candidates": null},
+   "expected": [
+    {"type": "kiyohara_change", "code": "3001", "priority": "mid", "title": "テストO（3001）究極の 1 倍超えに入りました", "body": null, "detail": {"state": "entered", "level": "ultimate_1x"}, "dedupe_key": "kiyohara_change:3001:2026-12-10"},
+    {"type": "kiyohara_change", "code": "3002", "priority": "mid", "title": "テストP（3002）究極の 1 倍超えから外れました", "body": null, "detail": {"state": "exited", "level": "none"}, "dedupe_key": "kiyohara_change:3002:2026-12-10"}
+   ]},
+  {"name": "N6 新規候補は 1 通にまとめる",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": {"today": {"kiyohara": ["1001", "1002", "1003"], "endo": ["2001", "2005"]}, "previous": {"kiyohara": ["1002", "1003", "1004"], "endo": ["2001"]}}},
+   "expected": [
+    {"type": "new_candidate", "code": null, "priority": "mid", "title": "新規候補 2 銘柄", "body": "清原流: 1001 / 遠藤流: 2005", "detail": {"kiyohara": ["1001"], "endo": ["2005"]}, "dedupe_key": "new_candidate:2026-12-10"}
+   ]},
+  {"name": "N7 前回の候補が無い（初回）、または新しい銘柄が無いときは送らない",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": {"today": {"kiyohara": ["1001"], "endo": []}, "previous": null}},
+   "expected": []},
+  {"name": "N8 新しい銘柄が無いときは送らない",
+   "input": {"date": "2026-12-10", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": {"today": {"kiyohara": ["1002"], "endo": []}, "previous": {"kiyohara": ["1002", "1003"], "endo": ["2001"]}}},
+   "expected": []},
+  {"name": "N9 金曜日は週次の振り返りの日",
+   "input": {"date": "2026-12-11", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "review_due", "code": null, "priority": "low", "title": "週次の振り返りの日", "body": null, "detail": {"kinds": ["weekly"]}, "dedupe_key": "review_due:2026-12-11"}
+   ]},
+  {"name": "N10 月の最後の平日は月次の振り返りの日",
+   "input": {"date": "2026-12-31", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "review_due", "code": null, "priority": "low", "title": "月次の振り返りの日", "body": null, "detail": {"kinds": ["monthly"]}, "dedupe_key": "review_due:2026-12-31"}
+   ]},
+  {"name": "N11 両方が重なる日は 1 通",
+   "input": {"date": "2027-04-30", "rules": "default", "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": [
+    {"type": "review_due", "code": null, "priority": "low", "title": "週次と月次の振り返りの日", "body": null, "detail": {"kinds": ["weekly", "monthly"]}, "dedupe_key": "review_due:2027-04-30"}
+   ]},
+  {"name": "N12 振り返りの通知をオフ",
+   "input": {"date": "2026-12-11", "rules": {"review_due": {"enabled": false}}, "plans": [], "volumes": {}, "kiyohara_levels": {}, "candidates": null},
+   "expected": []}
+ ],
+ "bundle_cases": [
+  {"name": "B1 高は 1 件ずつ、中と低は 1 通にまとめる",
+   "input": {"date": "2026-12-10", "devices": 1, "notifications": [{"dedupe_key": "stop_loss:1001:2026-12-10", "priority": "high", "title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "stop_loss:1002:2026-12-10", "priority": "high", "title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "new_candidate:2026-12-10", "priority": "mid", "title": "新規候補 2 銘柄", "body": "清原流: 1001 / 遠藤流: 2005", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "volume_surge:2001:2026-12-10", "priority": "mid", "title": "テストI（2001）出来高が 20 日平均の 3.0 倍", "body": "出来高 30,000 株（20 日平均 10,000 株）", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "review_due:2026-12-10", "priority": "low", "title": "週次の振り返りの日", "body": null, "notify_date": "2026-12-10", "sent": false}]},
+   "expected": {"pushes": [{"title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円"}, {"title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円"}, {"title": "ほかの通知 3 件", "body": "新規候補 2 銘柄\nテストI（2001）出来高が 20 日平均の 3.0 倍\n週次の振り返りの日"}], "mark_sent": ["new_candidate:2026-12-10", "review_due:2026-12-10", "stop_loss:1001:2026-12-10", "stop_loss:1002:2026-12-10", "volume_surge:2001:2026-12-10"]}},
+  {"name": "B2 中・低が 1 件だけならそのまま送る",
+   "input": {"date": "2026-12-10", "devices": 1, "notifications": [{"dedupe_key": "new_candidate:2026-12-10", "priority": "mid", "title": "新規候補 2 銘柄", "body": "清原流: 1001 / 遠藤流: 2005", "notify_date": "2026-12-10", "sent": false}]},
+   "expected": {"pushes": [{"title": "新規候補 2 銘柄", "body": "清原流: 1001 / 遠藤流: 2005"}], "mark_sent": ["new_candidate:2026-12-10"]}},
+  {"name": "B3 送信済みと、前の日の未送信は送らない",
+   "input": {"date": "2026-12-10", "devices": 1, "notifications": [{"dedupe_key": "stop_loss:1001:2026-12-09", "priority": "high", "title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円", "notify_date": "2026-12-09", "sent": false}, {"dedupe_key": "stop_loss:1002:2026-12-10", "priority": "high", "title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円", "notify_date": "2026-12-10", "sent": true}]},
+   "expected": {"pushes": [], "mark_sent": []}},
+  {"name": "B4 端末が無ければ送らず、未送信のまま残す",
+   "input": {"date": "2026-12-10", "devices": 0, "notifications": [{"dedupe_key": "stop_loss:1001:2026-12-10", "priority": "high", "title": "テストA（1001）損切りまで 2.4%", "body": "終値 820 円、損切りライン 800 円", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "stop_loss:1002:2026-12-10", "priority": "high", "title": "テストB（1002）損切りライン割れ", "body": "終値 790 円、損切りライン 800 円", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "new_candidate:2026-12-10", "priority": "mid", "title": "新規候補 2 銘柄", "body": "清原流: 1001 / 遠藤流: 2005", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "volume_surge:2001:2026-12-10", "priority": "mid", "title": "テストI（2001）出来高が 20 日平均の 3.0 倍", "body": "出来高 30,000 株（20 日平均 10,000 株）", "notify_date": "2026-12-10", "sent": false}, {"dedupe_key": "review_due:2026-12-10", "priority": "low", "title": "週次の振り返りの日", "body": null, "notify_date": "2026-12-10", "sent": false}]},
+   "expected": {"pushes": [], "mark_sent": []}}
+ ]
+}
