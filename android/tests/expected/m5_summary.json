@@ -1,0 +1,190 @@
+{
+ "summary_cases": [
+  {
+   "name": "S1 保有なし",
+   "input": {
+    "holdings": []
+   },
+   "expected": {
+    "holdings": [],
+    "total_cost": 0,
+    "total_value": 0,
+    "total_pnl": 0,
+    "total_pnl_pct": null
+   }
+  },
+  {
+   "name": "S2 1 銘柄で 10% の含み益",
+   "input": {
+    "holdings": [
+     {
+      "code": "1111",
+      "budget": 40000,
+      "entry": 1000,
+      "close": 1100
+     }
+    ]
+   },
+   "expected": {
+    "holdings": [
+     {
+      "code": "1111",
+      "shares": 40.0,
+      "value": 44000.0,
+      "pnl": 4000.0,
+      "pnl_pct": 0.1,
+      "price_missing": false
+     }
+    ],
+    "total_cost": 40000,
+    "total_value": 44000.0,
+    "total_pnl": 4000.0,
+    "total_pnl_pct": 0.1
+   }
+  },
+  {
+   "name": "S3 2 銘柄で含み損と含み益",
+   "input": {
+    "holdings": [
+     {
+      "code": "1111",
+      "budget": 40000,
+      "entry": 1000,
+      "close": 800
+     },
+     {
+      "code": "2222",
+      "budget": 39488,
+      "entry": 1234,
+      "close": 1300
+     }
+    ]
+   },
+   "expected": {
+    "holdings": [
+     {
+      "code": "1111",
+      "shares": 40.0,
+      "value": 32000.0,
+      "pnl": -8000.0,
+      "pnl_pct": -0.2,
+      "price_missing": false
+     },
+     {
+      "code": "2222",
+      "shares": 32.0,
+      "value": 41600.0,
+      "pnl": 2112.0,
+      "pnl_pct": 0.053485,
+      "price_missing": false
+     }
+    ],
+    "total_cost": 79488,
+    "total_value": 73600.0,
+    "total_pnl": -5888.0,
+    "total_pnl_pct": -0.074074
+   }
+  },
+  {
+   "name": "S4 株価が無い銘柄は取得額で評価し、損益 0",
+   "input": {
+    "holdings": [
+     {
+      "code": "3333",
+      "budget": 30000,
+      "entry": 500,
+      "close": null
+     }
+    ]
+   },
+   "expected": {
+    "holdings": [
+     {
+      "code": "3333",
+      "shares": null,
+      "value": 30000,
+      "pnl": 0,
+      "pnl_pct": 0.0,
+      "price_missing": true
+     }
+    ],
+    "total_cost": 30000,
+    "total_value": 30000,
+    "total_pnl": 0,
+    "total_pnl_pct": 0.0
+   }
+  },
+  {
+   "name": "S5 単元未満の端数の株数",
+   "input": {
+    "holdings": [
+     {
+      "code": "4444",
+      "budget": 10000,
+      "entry": 3000,
+      "close": 3300
+     }
+    ]
+   },
+   "expected": {
+    "holdings": [
+     {
+      "code": "4444",
+      "shares": 3.333333,
+      "value": 11000.0,
+      "pnl": 1000.0,
+      "pnl_pct": 0.1,
+      "price_missing": false
+     }
+    ],
+    "total_cost": 10000,
+    "total_value": 11000.0,
+    "total_pnl": 1000.0,
+    "total_pnl_pct": 0.1
+   }
+  },
+  {
+   "name": "S6 想定エントリー価格が無い銘柄は取得額で評価し、損益 0",
+   "input": {
+    "holdings": [
+     {
+      "code": "5555",
+      "budget": 20000,
+      "entry": null,
+      "close": 900
+     },
+     {
+      "code": "1111",
+      "budget": 40000,
+      "entry": 1000,
+      "close": 950
+     }
+    ]
+   },
+   "expected": {
+    "holdings": [
+     {
+      "code": "5555",
+      "shares": null,
+      "value": 20000,
+      "pnl": 0,
+      "pnl_pct": 0.0,
+      "price_missing": true
+     },
+     {
+      "code": "1111",
+      "shares": 40.0,
+      "value": 38000.0,
+      "pnl": -2000.0,
+      "pnl_pct": -0.05,
+      "price_missing": false
+     }
+    ],
+    "total_cost": 60000,
+    "total_value": 58000.0,
+    "total_pnl": -2000.0,
+    "total_pnl_pct": -0.033333
+   }
+  }
+ ]
+}

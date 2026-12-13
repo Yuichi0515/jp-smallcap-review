@@ -26,7 +26,7 @@ AI が issue を実装し、別の AI がレビューし、CI がすべて通る
 | `supabase/migrations/` | テーブル定義と RLS。番号順に追加し、既存ファイルは書き換えない |
 | `supabase/tests/rls/` | RLS のテスト（`scripts/run-rls-tests.sh`） |
 | `web/` | Next.js の Web アプリ（M3）。`npm ci` のあと `npm run lint`、`npm run typecheck`、`npm test`、`npm run build` |
-| `android/` | M5 で追加 |
+| `android/` | Kotlin と Jetpack Compose の閲覧用アプリ（M5）。`cd android && ./gradlew lintDebug testDebugUnitTest assembleDebug`。鍵は `android/local.properties`（コミットしない）から読む |
 | `docs/dev-log/` | issue ごとの仮説と結果、週次の振り返り |
 
 ## コードの決まり

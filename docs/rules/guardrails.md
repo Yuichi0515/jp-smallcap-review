@@ -9,6 +9,7 @@ AI の PR は、次のチェックがすべて緑のときだけ、`ai-merge.yml
 | チェック名 | 内容 | ワークフロー |
 | --- | --- | --- |
 | `batch` | Lint（ruff）と単体テスト（pytest） | ci.yml |
+| `android` | Android アプリの Lint、単体テスト、ビルド（android/ が無いあいだは飛ばして成功） | ci.yml |
 | `gitleaks` | 秘密情報の混入チェック | ci.yml |
 | `security-scan` | セキュリティスキャン（Bandit） | ci.yml |
 | `rls-test` | Supabase のアクセス制御（RLS）のテスト | ci.yml |
@@ -17,7 +18,7 @@ AI の PR は、次のチェックがすべて緑のときだけ、`ai-merge.yml
 
 `guard` は CI の完了をきっかけに main の版で動き、結果を PR に付けます（公開リポジトリでは `pull_request_target` が既定で制限されるため、`workflow_run` を使っています）。
 
-VRT（画面の見た目の差分）は M3、Maestro（Android の動作確認）は M5 で追加します。
+VRT（画面の見た目の差分）は M3、Maestro（Android の動作確認）は M5 の画面がそろってから追加します。
 
 CodeQL は非公開リポジトリでは有料（GitHub Code Security）のため、代わりに Bandit を使います。
 
@@ -30,7 +31,7 @@ CodeQL は非公開リポジトリでは有料（GitHub Code Security）のた�
 - `.github/`（CI、ワークフロー、ガードの設定）
 - `docs/rules/`（このルール）
 - `scripts/guard/`、`scripts/run-rls-tests.sh`
-- `batch/tests/expected/`、`web/tests/expected/`（お金に関わる計算の期待値）
+- `batch/tests/expected/`、`web/tests/expected/`、`android/tests/expected/`（お金に関わる計算の期待値）
 
 Claude を呼ぶワークフロー（`ai-*.yml`）を変更する PR では、仕組みの都合で `ai-review` が動かず赤になります。中身を確認したうえで、ゆっちさんが管理者としてマージします。
 
@@ -44,7 +45,7 @@ Claude を呼ぶワークフロー（`ai-*.yml`）を変更する PR では、�
 
 ## 4. 差分の上限
 
-1 つの PR の変更は 400 行まで（追加と削除の合計。`docs/dev-log/` とロックファイルは除く）。超えたら issue を分けます。
+1 つの PR の変更は 400 行まで（追加と削除の合計。`docs/dev-log/`、ロックファイル、Gradle ラッパー（`android/gradlew` など）は除く）。超えたら issue を分けます。
 
 ## 5. 作らないもの
 
