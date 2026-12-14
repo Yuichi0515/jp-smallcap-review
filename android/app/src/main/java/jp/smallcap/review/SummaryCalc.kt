@@ -5,6 +5,10 @@ const val NEAR_STOP_PCT = 0.03
 
 const val DEFAULT_STOP_LOSS_PCT = 20.0
 
+/** 資金（円）と同時保有の上限。Web と同じ */
+const val CAPITAL_JPY = 200_000
+const val MAX_POSITIONS = 5
+
 private const val EPSILON = 1e-9
 
 data class HoldingInput(

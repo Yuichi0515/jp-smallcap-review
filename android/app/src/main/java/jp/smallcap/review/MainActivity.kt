@@ -66,6 +66,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val summaryViewModel: SummaryViewModel by viewModels {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                // 設定が無いときは読み込みで失敗させ、画面にエラーを出す
+                val repo =
+                    supabase?.let { SupabaseSummaryRepository(it) }
+                        ?: object : SummaryRepository {
+                            override suspend fun load(): SummaryData = error("設定がありません")
+                        }
+                return SummaryViewModel(repo) as T
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_NOTIFICATIONS, false)) openNotificationsSignal.intValue++
@@ -86,6 +101,7 @@ class MainActivity : ComponentActivity() {
                             accessToken = { supabase?.auth?.currentAccessTokenOrNull() },
                             banner = banner,
                             openNotificationsSignal = openNotificationsSignal.intValue,
+                            summaryViewModel = summaryViewModel,
                         )
                     }
                     else -> LoginScreen(state, authViewModel.configError, authViewModel::signIn)
@@ -129,6 +145,7 @@ fun App(
     accessToken: () -> String? = { null },
     banner: String? = null,
     openNotificationsSignal: Int = 0,
+    summaryViewModel: SummaryViewModel? = null,
 ) {
     val repository = remember {
         NotificationsRepository(
@@ -160,8 +177,10 @@ fun App(
                 }
                 SUMMARY_TAB -> {
                     TextButton(onClick = onSignOut) { Text("ログアウト") }
-                    // 空の画面（見出しだけ）
-                    Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+                    if (summaryViewModel != null) {
+                        val summaryState by summaryViewModel.state.collectAsState()
+                        SummaryScreen(summaryState, onRetry = summaryViewModel::load)
+                    }
                 }
                 else -> Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
             }
