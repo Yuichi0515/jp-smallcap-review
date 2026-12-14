@@ -58,6 +58,29 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 
+  android:
+    # android/ ができるまでは何もせずに成功する（必須チェックの名前を先に用意するため）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Android のプロジェクトがあるか
+        id: has
+        run: |
+          if [ -f android/gradlew ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "android/gradlew が無いため、飛ばします"; fi
+      - uses: actions/setup-java@v4
+        if: steps.has.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.has.outputs.run == 'true'
+      - name: Lint、単体テスト、ビルド（鍵は使わない）
+        if: steps.has.outputs.run == 'true'
+        working-directory: android
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
+
   security-scan:
     # CodeQL は非公開リポジトリでは有料のため、Python は Bandit で代替する
     runs-on: ubuntu-latest

@@ -7,7 +7,8 @@
     "scripts/guard/",
     "scripts/run-rls-tests.sh",
     "batch/tests/expected/",
-    "web/tests/expected/"
+    "web/tests/expected/",
+    "android/tests/expected/"
   ],
   "append_only_paths": [
     "supabase/tests/"
@@ -17,7 +18,10 @@
     "package-lock.json",
     "web/package-lock.json",
     "pnpm-lock.yaml",
-    "uv.lock"
+    "uv.lock",
+    "android/gradlew",
+    "android/gradlew.bat",
+    "android/gradle/wrapper/"
   ],
   "approve_label": "human-approved"
 }

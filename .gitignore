@@ -11,3 +11,13 @@ node_modules/
 build/
 *.log
 *.egg-info/
+
+# Android（M5）。鍵は local.properties に置き、コミットしない
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/**/google-services.json
+*.keystore
+*.jks

@@ -119,6 +119,18 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: npm ci --prefix web
 
+      # Android（android/）の Lint、テスト、ビルドと、Gradle ラッパーの作成に使う
+      - uses: actions/setup-java@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          gradle-version: current
+
       - name: 実装役（Claude）
         id: claude
         if: steps.gate.outputs.run == 'true'
@@ -141,7 +153,7 @@ jobs:
             --model ${{ vars.AI_IMPLEMENT_MODEL || 'sonnet' }}
             --max-turns 100
             --permission-mode default
-            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh run list:*),Bash(cd:*),Bash(ls:*),Bash(cat:*),Bash(pip install:*),Bash(pytest:*),Bash(python -m pytest:*),Bash(ruff:*),Bash(./scripts/run-rls-tests.sh),Bash(psql:*),Bash(echo:*),Bash(npm ci:*),Bash(npm install:*),Bash(npm run:*),Bash(npm test:*),Bash(npm --prefix web:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh run list:*),Bash(cd:*),Bash(ls:*),Bash(cat:*),Bash(pip install:*),Bash(pytest:*),Bash(python -m pytest:*),Bash(ruff:*),Bash(./scripts/run-rls-tests.sh),Bash(psql:*),Bash(echo:*),Bash(npm ci:*),Bash(npm install:*),Bash(npm run:*),Bash(npm test:*),Bash(npm --prefix web:*),Bash(./gradlew:*),Bash(gradle:*)"
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(git push origin main:*),Bash(git reset --hard:*)"
             --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["pr_opened","pr_updated","needs_human","no_change"]},"pr_number":{"type":["integer","null"]},"summary":{"type":"string"}},"required":["status","summary"]}'
 
