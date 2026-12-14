@@ -12,7 +12,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,14 +26,23 @@ private val TAB_TITLES = listOf("通知", "サマリー", "保有")
 private const val SUMMARY_TAB = 1
 
 class MainActivity : ComponentActivity() {
+    private val supabaseClient by lazy {
+        createSupabaseClientOrNull(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+    }
+
     private val authViewModel: AuthViewModel by viewModels {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                val client =
-                    createSupabaseClientOrNull(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                return AuthViewModel(client?.let { SupabaseAuthRepository(it) }) as T
-            }
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                AuthViewModel(supabaseClient?.let { SupabaseAuthRepository(it) }) as T
+        }
+    }
+
+    private val summaryViewModel: SummaryViewModel by viewModels {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                SummaryViewModel(supabaseClient?.let { SupabaseSummaryRepository(it) }) as T
         }
     }
 
@@ -45,7 +53,14 @@ class MainActivity : ComponentActivity() {
                 val state by authViewModel.state.collectAsState()
                 when {
                     state.checking -> Unit
-                    state.loggedIn -> App(onSignOut = authViewModel::signOut)
+                    state.loggedIn -> {
+                        val summary by summaryViewModel.state.collectAsState()
+                        App(
+                            summary = summary,
+                            onRetrySummary = summaryViewModel::load,
+                            onSignOut = authViewModel::signOut,
+                        )
+                    }
                     else -> LoginScreen(state, authViewModel.configError, authViewModel::signIn)
                 }
             }
@@ -54,7 +69,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun App(onSignOut: () -> Unit = {}) {
+fun App(
+    summary: SummaryState = SummaryState(),
+    onRetrySummary: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
         bottomBar = {
@@ -71,11 +90,10 @@ fun App(onSignOut: () -> Unit = {}) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (selected == SUMMARY_TAB) {
-                TextButton(onClick = onSignOut) { Text("ログアウト") }
-            }
-            // 空の画面（見出しだけ）
             Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+            if (selected == SUMMARY_TAB) {
+                SummaryScreen(summary, onRetrySummary, onSignOut)
+            }
         }
     }
 }
