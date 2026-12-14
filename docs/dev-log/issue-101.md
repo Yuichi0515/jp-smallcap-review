@@ -7,7 +7,7 @@
 `batch/tests/expected/m4_notifications.json` の `judge_cases` 全 12 例が `batch/tests/test_notify_rules.py` で一致すること。後続の保存・送信の issue で判定を直さずに済むこと。
 
 ## 結果（マージ後に記入）
-- マージ日:
-- 自己修復の回数:
+- マージ日: 2026-12-13
+- 自己修復の回数: 0
 - 仮説は: 当たった / 外れた / まだわからない
 - メモ:
