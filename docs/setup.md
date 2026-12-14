@@ -73,7 +73,25 @@ GitHub Pro にした場合は、**Settings → Rules → Rulesets** で main に
 1. [Firebase コンソール](https://console.firebase.google.com/) でプロジェクトを作ります。
 2. **プロジェクトの設定 → サービス アカウント** で「新しい秘密鍵を生成」を押し、JSON をダウンロードします。
 3. GitHub Secrets に `FIREBASE_SERVICE_ACCOUNT` として、JSON の中身を全部貼り付けます。
-4. スマホで受け取るには、M5 の Android アプリで端末を登録します（`devices`）。
+4. スマホで受け取るには、7 の Android アプリを入れてログインします。ログインすると端末が自動で登録されます（`devices`）。
+
+## 7. Android アプリ（M5）
+
+アプリはストアに公開せず、自分の端末に直接入れます。鍵は `android/local.properties` に書き、コミットしません（`.gitignore` 済み）。
+
+1. PC に [Android Studio](https://developer.android.com/studio) を入れ、リポジトリの `android/` フォルダを開きます。
+2. `android/local.properties.example` をコピーして `android/local.properties` を作り、次を埋めます（Android Studio が書いた `sdk.dir` の行は残します）。
+   - `SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`: Web（5）と同じ公開用の値。秘密の鍵は入れない
+   - `WEB_URL`: Vercel の URL（「Web で開く」に使う）
+3. 通知を受け取るには、Firebase（6）のプロジェクトに Android アプリを追加します。パッケージ名は `jp.smallcap.review` です。ダウンロードされる `google-services.json` はリポジトリに置かず、中の値を `local.properties` に写します。
+   - `FIREBASE_PROJECT_ID` ← `project_info.project_id`
+   - `FIREBASE_SENDER_ID` ← `project_info.project_number`
+   - `FIREBASE_APP_ID` ← `client[0].client_info.mobilesdk_app_id`
+   - `FIREBASE_API_KEY` ← `client[0].api_key[0].current_key`
+4. 端末で「開発者向けオプション」の USB デバッグを有効にし、PC につなぎます。
+5. Android Studio の ▶（Run）で端末に入れます。Web と同じメールとパスワードでログインし、通知の許可を求められたら許可します。
+
+Firebase の値が無いあいだも、通知一覧・サマリー・保有の画面は使えます（通知タブに「通知の設定がありません」と出ます）。
 
 ## あとで必要になるもの
 

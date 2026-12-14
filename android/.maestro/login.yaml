@@ -1,0 +1,9 @@
+# 鍵の無いビルド（CI）で、アプリが落ちずにログイン画面を出すことを確かめる
+appId: jp.smallcap.review
+---
+- launchApp:
+    clearState: true
+- assertVisible: "ログイン"
+- assertVisible: "設定がありません（local.properties を確認してください）"
+- assertVisible: "メール"
+- assertVisible: "パスワード"
