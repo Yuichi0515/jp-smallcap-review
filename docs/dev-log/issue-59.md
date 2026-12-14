@@ -10,7 +10,7 @@
 `batch/tests/test_ingest_prices.py` の `test_business_days_*`。次回の backfill が緑になること。
 
 ## 結果（マージ後に記入）
-- マージ日:
-- 自己修復の回数:
+- マージ日: 2026-12-10
+- 自己修復の回数: 0
 - 仮説は: まだわからない
 - メモ:

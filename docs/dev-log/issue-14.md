@@ -7,7 +7,7 @@
 `batch/tests/expected/m1_valuation.json` の例 A〜D の 12 項目が、実装の出力と一致すること（`batch/tests/test_valuation.py`）。
 
 ## 結果（マージ後に記入）
-- マージ日:
-- 自己修復の回数:
+- マージ日: 2026-12-08
+- 自己修復の回数: 0
 - 仮説は: 当たった / 外れた / まだわからない
 - メモ:
