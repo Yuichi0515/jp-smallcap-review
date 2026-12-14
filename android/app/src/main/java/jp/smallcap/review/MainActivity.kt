@@ -16,24 +16,32 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import jp.smallcap.review.notifications.NotificationsRepository
+import jp.smallcap.review.notifications.NotificationsScreen
+import jp.smallcap.review.notifications.SupabaseNotificationsApi
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import io.github.jan.supabase.auth.auth
 
 private val TAB_TITLES = listOf("通知", "サマリー", "保有")
 private const val SUMMARY_TAB = 1
 
 class MainActivity : ComponentActivity() {
+    // ログインと読み込みで同じクライアント（同じセッション）を使う
+    private val supabase by lazy {
+        createSupabaseClientOrNull(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+    }
+
     private val authViewModel: AuthViewModel by viewModels {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                val client =
-                    createSupabaseClientOrNull(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                return AuthViewModel(client?.let { SupabaseAuthRepository(it) }) as T
+                return AuthViewModel(supabase?.let { SupabaseAuthRepository(it) }) as T
             }
         }
     }
@@ -45,7 +53,12 @@ class MainActivity : ComponentActivity() {
                 val state by authViewModel.state.collectAsState()
                 when {
                     state.checking -> Unit
-                    state.loggedIn -> App(onSignOut = authViewModel::signOut)
+                    state.loggedIn ->
+                        App(
+                            onSignOut = authViewModel::signOut,
+                            // RLS で自分の通知だけを読むため、ログイン中のトークンを渡す
+                            accessToken = { supabase?.auth?.currentAccessTokenOrNull() },
+                        )
                     else -> LoginScreen(state, authViewModel.configError, authViewModel::signIn)
                 }
             }
@@ -54,7 +67,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun App(onSignOut: () -> Unit = {}) {
+fun App(onSignOut: () -> Unit = {}, accessToken: () -> String? = { null }) {
+    val repository = remember {
+        NotificationsRepository(
+            SupabaseNotificationsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken),
+        ) { java.time.Instant.now().toString() }
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
         bottomBar = {
@@ -71,11 +89,15 @@ fun App(onSignOut: () -> Unit = {}) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (selected == SUMMARY_TAB) {
-                TextButton(onClick = onSignOut) { Text("ログアウト") }
+            when (selected) {
+                0 -> NotificationsScreen(repository, BuildConfig.WEB_URL)
+                SUMMARY_TAB -> {
+                    TextButton(onClick = onSignOut) { Text("ログアウト") }
+                    // 空の画面（見出しだけ）
+                    Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+                }
+                else -> Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
             }
-            // 空の画面（見出しだけ）
-            Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
         }
     }
 }
