@@ -1,6 +1,21 @@
 package jp.smallcap.review
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
+import jp.smallcap.review.push.PushConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -32,10 +47,15 @@ private val TAB_TITLES = listOf("通知", "サマリー", "保有")
 private const val SUMMARY_TAB = 1
 
 class MainActivity : ComponentActivity() {
-    // ログインと読み込みで同じクライアント（同じセッション）を使う
-    private val supabase by lazy {
-        createSupabaseClientOrNull(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+    companion object {
+        const val EXTRA_OPEN_NOTIFICATIONS = "open_notifications"
     }
+
+    // ログインと読み込みで同じクライアント（同じセッション）を使う
+    private val supabase by lazy { (application as SmallcapApp).supabase }
+
+    // 通知のタップで開かれるたびに増やし、「通知」タブへ切り替える合図にする
+    private val openNotificationsSignal = mutableIntStateOf(0)
 
     private val authViewModel: AuthViewModel by viewModels {
         object : ViewModelProvider.Factory {
@@ -46,6 +66,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_NOTIFICATIONS, false)) openNotificationsSignal.intValue++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -53,12 +78,16 @@ class MainActivity : ComponentActivity() {
                 val state by authViewModel.state.collectAsState()
                 when {
                     state.checking -> Unit
-                    state.loggedIn ->
+                    state.loggedIn -> {
+                        val banner = rememberPushBanner((application as SmallcapApp).pushConfigured)
                         App(
                             onSignOut = authViewModel::signOut,
                             // RLS で自分の通知だけを読むため、ログイン中のトークンを渡す
                             accessToken = { supabase?.auth?.currentAccessTokenOrNull() },
+                            banner = banner,
+                            openNotificationsSignal = openNotificationsSignal.intValue,
                         )
+                    }
                     else -> LoginScreen(state, authViewModel.configError, authViewModel::signIn)
                 }
             }
@@ -66,14 +95,49 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * ログイン後に、Android 13 以降では通知の許可を求め、FCM のトークンを devices に登録する。
+ * 通知タブの上に出す案内（設定なし、許可なし）を返す。トークンはログに出さない
+ */
 @Composable
-fun App(onSignOut: () -> Unit = {}, accessToken: () -> String? = { null }) {
+private fun rememberPushBanner(configured: Boolean): String? {
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            denied = !granted
+        }
+    LaunchedEffect(configured) {
+        if (!configured) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted =
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val registrar = (context.applicationContext as SmallcapApp).deviceRegistrar() ?: return@LaunchedEffect
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            CoroutineScope(Dispatchers.IO).launch { registrar.register(token) }
+        }
+    }
+    return PushConfig.banner(configured, denied)
+}
+
+@Composable
+fun App(
+    onSignOut: () -> Unit = {},
+    accessToken: () -> String? = { null },
+    banner: String? = null,
+    openNotificationsSignal: Int = 0,
+) {
     val repository = remember {
         NotificationsRepository(
             SupabaseNotificationsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken),
         ) { java.time.Instant.now().toString() }
     }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    // 通知をタップして開かれたら「通知」タブを出す
+    LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = 0 }
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -90,7 +154,10 @@ fun App(onSignOut: () -> Unit = {}, accessToken: () -> String? = { null }) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (selected) {
-                0 -> NotificationsScreen(repository, BuildConfig.WEB_URL)
+                0 -> {
+                    if (banner != null) Text(banner, color = MaterialTheme.colorScheme.error)
+                    NotificationsScreen(repository, BuildConfig.WEB_URL)
+                }
                 SUMMARY_TAB -> {
                     TextButton(onClick = onSignOut) { Text("ログアウト") }
                     // 空の画面（見出しだけ）
