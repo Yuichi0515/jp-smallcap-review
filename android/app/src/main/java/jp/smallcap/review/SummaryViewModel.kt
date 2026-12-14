@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** サマリー画面に出す値 */
 data class SummaryUi(
     val summary: SummaryResult,
     val alerts: List<AlertItem>,
@@ -23,7 +22,7 @@ data class SummaryState(
 
 const val SUMMARY_LOAD_ERROR = "サマリーを読めませんでした"
 
-class SummaryViewModel(private val repo: SummaryRepository?) : ViewModel() {
+class SummaryViewModel(private val repo: SummaryRepository) : ViewModel() {
     private val _state = MutableStateFlow(SummaryState())
     val state: StateFlow<SummaryState> = _state
 
@@ -32,10 +31,6 @@ class SummaryViewModel(private val repo: SummaryRepository?) : ViewModel() {
     }
 
     fun load() {
-        if (repo == null) {
-            _state.value = SummaryState(loading = false, error = SUMMARY_LOAD_ERROR)
-            return
-        }
         _state.value = SummaryState(loading = true)
         viewModelScope.launch {
             _state.value =

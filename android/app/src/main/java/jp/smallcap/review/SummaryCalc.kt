@@ -3,17 +3,10 @@ package jp.smallcap.review
 /** 損切り接近の目安（終値が損切りラインの何割以内か）。Web の PLAN_DEFAULTS と同じ */
 const val NEAR_STOP_PCT = 0.03
 
-/** 損切り率が無いときの既定（%）。Web と同じ */
 const val DEFAULT_STOP_LOSS_PCT = 20.0
 
-/** 資金（円）と同時保有の上限。Web と同じ */
-const val CAPITAL_JPY = 200_000
-const val MAX_POSITIONS = 5
-
-/** 浮動小数点の誤差で境界の判定がぶれないための余裕 */
 private const val EPSILON = 1e-9
 
-/** 保有 1 件の入力（plans の holding の行と、最新の終値） */
 data class HoldingInput(
     val code: String,
     val budget: Double,

@@ -4,17 +4,10 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.*
 
-/** サマリーに必要な読み取り結果 */
 data class SummaryData(
     val holdings: List<HoldingInput>,
-    /** 最新の run_date。候補が無ければ null */
     val runDate: String?,
     val candidateCount: Int,
 )
@@ -25,10 +18,7 @@ interface SummaryRepository {
 
 private fun JsonObject.num(key: String): Double? = (this[key] as? JsonPrimitive)?.content?.toDoubleOrNull()
 
-private fun JsonObject.str(key: String): String? {
-    val v = this[key]
-    return if (v == null || v is JsonNull) null else (v as? JsonPrimitive)?.content
-}
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
 private fun rows(json: String): List<JsonObject> = (Json.parseToJsonElement(json) as JsonArray).map { it.jsonObject }
 
@@ -87,15 +77,9 @@ class SupabaseSummaryRepository(private val client: SupabaseClient) : SummaryRep
                 .data
         val runDate = parseRunDate(latest)
         val count =
-            if (runDate == null) {
-                0
-            } else {
-                rows(
-                    client.from("candidates")
-                        .select(Columns.list("code")) { filter { eq("run_date", runDate) } }
-                        .data,
-                ).size
-            }
+            runDate?.let { d ->
+                rows(client.from("candidates").select(Columns.list("code")) { filter { eq("run_date", d) } }.data).size
+            } ?: 0
         return SummaryData(parseHoldings(plansJson, pricesJson), runDate, count)
     }
 }
