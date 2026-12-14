@@ -32,6 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import jp.smallcap.review.holdings.HoldingsScreen
+import jp.smallcap.review.holdings.HoldingsViewModel
+import jp.smallcap.review.holdings.SupabaseHoldingsApi
 import jp.smallcap.review.notifications.NotificationsRepository
 import jp.smallcap.review.notifications.NotificationsScreen
 import jp.smallcap.review.notifications.SupabaseNotificationsApi
@@ -135,6 +138,10 @@ fun App(
             SupabaseNotificationsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken),
         ) { java.time.Instant.now().toString() }
     }
+    // 保有・監視もログイン中のトークンで読む（公開用の鍵だけだと RLS で 0 件になる）
+    val holdingsViewModel = remember {
+        HoldingsViewModel(SupabaseHoldingsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     // 通知をタップして開かれたら「通知」タブを出す
     LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = 0 }
@@ -163,7 +170,7 @@ fun App(
                     // 空の画面（見出しだけ）
                     Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
                 }
-                else -> Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+                else -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL)
             }
         }
     }
