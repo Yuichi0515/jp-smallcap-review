@@ -13,6 +13,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import jp.smallcap.review.notifications.NotificationsRepository
+import jp.smallcap.review.notifications.NotificationsScreen
+import jp.smallcap.review.notifications.SupabaseNotificationsApi
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,6 +37,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
+    val repository = remember {
+        NotificationsRepository(
+            SupabaseNotificationsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY) { null },
+        ) { java.time.Instant.now().toString() }
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
         bottomBar = {
@@ -49,8 +58,12 @@ fun App() {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            // 空の画面（見出しだけ）
-            Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+            if (selected == 0) {
+                NotificationsScreen(repository, BuildConfig.WEB_URL)
+            } else {
+                // 空の画面（見出しだけ）
+                Text(TAB_TITLES[selected], style = MaterialTheme.typography.headlineMedium)
+            }
         }
     }
 }
