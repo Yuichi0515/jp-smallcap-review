@@ -19,6 +19,9 @@ T = TypeVar("T")
 JST = dt.timezone(dt.timedelta(hours=9))
 # Free プランは 12 週遅れのデータしか取れない
 FREE_PLAN_LAG_DAYS = 84
+LIGHT_PUBLISH_HOUR = 17  # light は日本時間 17:00 以降にその日のデータが出る
+MAX_PENDING_DAYS = 6  # これ以上たまっていたら自動では追いかけない
+CALENDAR_MARGIN_DAYS = 14  # 前営業日を探すためにカレンダーを遡る日数
 COMPUTE_ATTEMPTS = 3  # 1 銘柄あたりの試行回数
 COMPUTE_RETRY_WAIT_SEC = 2.0
 
@@ -84,35 +87,131 @@ def compute_all(supabase: Any, metric_date: str) -> int:
     return saved
 
 
-def run(jq: JQuantsClient, supabase: Any, date: str) -> int:
-    """1 日分の日次処理。終了コードを返す。"""
-    try:
-        days = _run_stage("営業日の確認", lambda: prices.business_days(jq, date, date))
-        if date not in days:
-            print("休場日のため処理しません")
-            return 0
+def latest_available_date(plan: str, now: dt.datetime | None = None) -> str:
+    """データが出ている最新の日。light は日本時間 17:00 以降なら今日、それより前なら前日。
+
+    free は今日の 84 日前（休場日かどうかはここでは見ない）。
+    """
+    jst_now = (now or dt.datetime.now(JST)).astimezone(JST)
+    today = jst_now.date()
+    if plan == "free":
+        return (today - dt.timedelta(days=FREE_PLAN_LAG_DAYS)).isoformat()
+    if jst_now.hour < LIGHT_PUBLISH_HOUR:
+        today -= dt.timedelta(days=1)
+    return today.isoformat()
+
+
+def latest_metric_date(supabase: Any) -> str | None:
+    """metrics_daily の metric_date の最大値。無ければ None。"""
+    res = (
+        supabase.table("metrics_daily")
+        .select("metric_date")
+        .order("metric_date", desc=True)
+        .limit(1)
+        .execute()
+    )
+    rows = res.data or []
+    return rows[0]["metric_date"] if rows else None
+
+
+def pending_dates(business_days: list[str], last_done: str | None, latest: str) -> list[str]:
+    """last_done より後で latest 以下の営業日を古い順に返す。
+
+    last_done が None なら、latest 以下の最後の営業日 1 日だけを返す。
+    """
+    days = sorted(d for d in business_days if d <= latest)
+    if last_done is None:
+        return days[-1:]
+    return [d for d in days if d > last_done]
+
+
+def _previous_day(days: list[str], date: str) -> str | None:
+    before = [d for d in days if d < date]
+    return before[-1] if before else None
+
+
+def _calendar_start(date: str) -> str:
+    return (dt.date.fromisoformat(date) - dt.timedelta(days=CALENDAR_MARGIN_DAYS)).isoformat()
+
+
+def _process_day(
+    jq: JQuantsClient, supabase: Any, date: str, prev_day: str | None, with_stocks: bool
+) -> tuple[int, int, int, int]:
+    """1 営業日分の処理。(銘柄, 日足, 決算, 指標) の件数を返す。"""
+    n_stocks = 0
+    if with_stocks:
         n_stocks = _run_stage(
             "銘柄一覧の取り込み", lambda: stocks.ingest_stocks(jq, supabase, date)
         )
-        codes = _run_stage("銘柄コードの取得", lambda: prices.known_codes(supabase))
-        n_prices = _run_stage(
-            "日足の取り込み", lambda: prices.ingest_day(jq, supabase, date, codes)
+    codes = _run_stage("銘柄コードの取得", lambda: prices.known_codes(supabase))
+    n_prices = _run_stage("日足の取り込み", lambda: prices.ingest_day(jq, supabase, date, codes))
+    n_fins = _run_stage("決算の取り込み", lambda: financials.ingest_day(jq, supabase, date, codes))
+    if prev_day:
+        # 前営業日 18:00 時点で出ていなかった開示を拾う（upsert なので件数は増えない）
+        _run_stage("決算の取り込み", lambda: financials.ingest_day(jq, supabase, prev_day, codes))
+    n_metrics = _run_stage("指標の計算と保存", lambda: compute_all(supabase, date))
+    return n_stocks, n_prices, n_fins, n_metrics
+
+
+def _report(counts: tuple[int, int, int, int]) -> None:
+    n_stocks, n_prices, n_fins, n_metrics = counts
+    print(f"取り込み: 銘柄 {n_stocks} 件、日足 {n_prices} 件、決算 {n_fins} 件")
+    print(f"metrics_daily に {n_metrics} 件を書きました")
+
+
+def run(jq: JQuantsClient, supabase: Any, date: str) -> int:
+    """指定した 1 日分の日次処理。終了コードを返す。"""
+    try:
+        days = _run_stage(
+            "営業日の確認", lambda: prices.business_days(jq, _calendar_start(date), date)
         )
-        n_fins = _run_stage(
-            "決算の取り込み", lambda: financials.ingest_day(jq, supabase, date, codes)
-        )
-        n_metrics = _run_stage("指標の計算と保存", lambda: compute_all(supabase, date))
+        if date not in days:
+            print("休場日のため処理しません")
+            return 0
+        counts = _process_day(jq, supabase, date, _previous_day(days, date), True)
     except StageError as e:
         print(f"{e.stage}に失敗しました（{e.cause_name}）", file=sys.stderr)
         return 1
-    print(f"取り込み: 銘柄 {n_stocks} 件、日足 {n_prices} 件、決算 {n_fins} 件")
-    print(f"metrics_daily に {n_metrics} 件を書きました")
+    _report(counts)
+    return 0
+
+
+def run_pending(jq: JQuantsClient, supabase: Any, plan: str, now: dt.datetime | None = None) -> int:
+    """--date 省略時の処理。未処理の営業日を古い順にすべて処理する。終了コードを返す。"""
+    try:
+        latest = latest_available_date(plan, now)
+        last_done = _run_stage("処理済みの日の確認", lambda: latest_metric_date(supabase))
+        start = _calendar_start(last_done if last_done and last_done < latest else latest)
+        days = _run_stage("営業日の確認", lambda: prices.business_days(jq, start, latest))
+        todo = pending_dates(days, last_done, latest)
+        if not todo:
+            print("処理済みのため処理しません")
+            return 0
+        if len(todo) >= MAX_PENDING_DAYS:
+            print(
+                f"取りこぼしが {MAX_PENDING_DAYS} 営業日以上あります（{todo[0]}〜{todo[-1]}）。"
+                "docs/runbook.md の「取りこぼしが多い」を見てください",
+                file=sys.stderr,
+            )
+            return 1
+        for i, date in enumerate(todo):
+            print(f"対象日: {date}")
+            counts = _process_day(jq, supabase, date, _previous_day(days, date), i == len(todo) - 1)
+            _report(counts)
+    except StageError as e:
+        print(f"{e.stage}に失敗しました（{e.cause_name}）", file=sys.stderr)
+        return 1
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="日次処理（取り込みと指標の保存）")
-    parser.add_argument("--date", help="対象日（YYYY-MM-DD）。省略時はプランに応じた日")
+    parser.add_argument("--date", help="対象日（YYYY-MM-DD）。省略時は未処理の営業日すべて")
+    parser.add_argument(
+        "--print-latest-metric-date",
+        action="store_true",
+        help="metrics_daily の最新の metric_date を 1 行で出して終了する",
+    )
     args = parser.parse_args(argv)
     if args.date:
         dt.date.fromisoformat(args.date)
@@ -120,12 +219,17 @@ def main(argv: list[str] | None = None) -> int:
     from supabase import create_client
 
     cfg = Config.from_env()
-    jq_cfg = JQuantsConfig.from_env()
-    date = args.date or default_date(jq_cfg.plan)
     supabase = create_client(cfg.supabase_url, cfg.supabase_service_role_key)
+    if args.print_latest_metric_date:
+        print(latest_metric_date(supabase) or "")
+        return 0
+    jq_cfg = JQuantsConfig.from_env()
     jq = JQuantsClient(jq_cfg)
-    print(f"対象日: {date}（プラン: {jq_cfg.plan}）")
-    return run(jq, supabase, date)
+    if args.date:
+        print(f"対象日: {args.date}（プラン: {jq_cfg.plan}）")
+        return run(jq, supabase, args.date)
+    print(f"プラン: {jq_cfg.plan}")
+    return run_pending(jq, supabase, jq_cfg.plan)
 
 
 if __name__ == "__main__":
