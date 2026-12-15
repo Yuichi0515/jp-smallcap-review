@@ -93,9 +93,42 @@ GitHub Pro にした場合は、**Settings → Rules → Rulesets** で main に
 
 Firebase の値が無いあいだも、通知一覧・サマリー・保有の画面は使えます（通知タブに「通知の設定がありません」と出ます）。
 
+## 8. 運用開始（M6）
+
+### 8-1. J-Quants を Light に切り替える
+
+1. [J-Quants](https://jpx-jquants.com/) にログインし、プランを Light に変更します（月額。料金はサイトで確認してください）。
+2. ダッシュボードで API キーを確認します。キーが変わっていたら、GitHub Secrets の `JQUANTS_API_KEY` を新しい値で上書きします（変わっていなければ何もしません）。
+3. GitHub の **Settings → Secrets and variables → Actions → Variables** で、`JQUANTS_PLAN` を `light` にします（無ければ New repository variable で作ります）。
+4. Free の間に取り込めていない約 12 週分を取り込みます。**Actions → Batch backfill → Run workflow** で、開始日に「切り替え前に取り込めていた最後の日の翌日」、終了日に「切り替えた日の前の営業日」を入れて実行します。Light は 1 分 60 回まで呼べるため、Free より大幅に短く終わります。
+   続けて **Actions → Batch daily → Run workflow** で、対象日に同じ終了日を入れて実行します（指標をその日まで進めておくと、次の 18 時から当日分が自動で続きます）。
+5. 翌営業日の 18 時以降に Batch daily と Batch screening が緑になり、Web の候補の日付が当日になっていれば完了です。
+
+元に戻すときは、`JQUANTS_PLAN` を `free` にします。
+
+### 8-2. 日次処理を Supabase から起動する
+
+GitHub Actions の定時実行は、このリポジトリでは 15〜21 時間遅れたり飛ばされたりします。Supabase の pg_cron から毎営業日 18:00 に起動します。
+
+1. GitHub の **Settings（右上のアイコン）→ Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** を開きます。
+   - Repository access: **Only select repositories** で jp-smallcap-review だけ
+   - Permissions: **Actions** を **Read and write**（ほかは触らない）
+   - 有効期限: 1 年など。期限が来ると起動が止まるので、カレンダーに入れておきます
+2. Supabase の **SQL Editor** で、次の 1 行の `<トークン>` を書き換えて実行します。トークンはチャットや issue に貼りません。
+
+   ```sql
+   select vault.create_secret('<トークン>', 'github_dispatch_token');
+   ```
+
+3. 続けて、[`supabase/ops/batch_daily_schedule.sql`](../supabase/ops/batch_daily_schedule.sql) の中身をすべて貼り付けて実行します。
+4. 動作確認として `select ops.dispatch_batch_daily();` を実行し、数秒後に GitHub の Actions に Batch daily が「workflow_dispatch」で出てくれば完了です。
+
+うまく起動しないときは [障害時の対応手順](runbook.md) の「定時に起動しない」を見てください。
+
 ## あとで必要になるもの
 
 | いつ | 何を |
 | --- | --- |
 | M3 | Vercel のアカウントとリポジトリ連携、SBI 証券 CSV のマスク済みサンプル |
 | M4〜M5 | Firebase プロジェクトと通知送信用サービスアカウント鍵、Android Studio |
+| M6 | J-Quants Light の契約、GitHub の fine-grained token（Actions の Read and write） |

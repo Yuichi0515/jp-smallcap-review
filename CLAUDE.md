@@ -8,6 +8,7 @@ AI が issue を実装し、別の AI がレビューし、CI がすべて通る
 - 守りのルール: [docs/rules/guardrails.md](docs/rules/guardrails.md)（**必ず守る。変更しない**）
 - セットアップと知見: [docs/setup.md](docs/setup.md)、[supabase/README.md](supabase/README.md)
 - 開発ログ: [docs/dev-log/](docs/dev-log/)
+- 障害時の対応手順: [docs/runbook.md](docs/runbook.md)
 
 ## 役割とスキル
 
