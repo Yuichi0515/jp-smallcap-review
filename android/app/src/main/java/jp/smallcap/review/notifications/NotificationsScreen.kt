@@ -50,7 +50,11 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
             items = it
             error = null
         }
-        result.onFailure { error = NotificationsRepository.LOAD_ERROR }
+        result.onFailure {
+            // 原因の切り分け用に、HTTP の状態（例: HTTP 400）があれば添える
+            val detail = it.cause?.message?.takeIf { m -> m.startsWith("HTTP ") }
+            error = if (detail == null) NotificationsRepository.LOAD_ERROR else "${NotificationsRepository.LOAD_ERROR}（$detail）"
+        }
         loaded = true
         refreshing = false
     }
