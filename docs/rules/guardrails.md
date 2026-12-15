@@ -18,7 +18,7 @@ AI の PR は、次のチェックがすべて緑のときだけ、`ai-merge.yml
 
 `guard` は CI の完了をきっかけに main の版で動き、結果を PR に付けます（公開リポジトリでは `pull_request_target` が既定で制限されるため、`workflow_run` を使っています）。
 
-VRT（画面の見た目の差分）は M3、Maestro（Android の動作確認）は M5 の画面がそろってから追加します。
+VRT（画面の見た目の差分）は M3、Maestro（Android の動作確認）は `android-e2e.yml` で、android/ を変える PR のときに動かします。エミュレーターで時間がかかり、鍵の無いビルドではログイン画面までしか確かめられないため、必須チェックには入れません。
 
 CodeQL は非公開リポジトリでは有料（GitHub Code Security）のため、代わりに Bandit を使います。
 

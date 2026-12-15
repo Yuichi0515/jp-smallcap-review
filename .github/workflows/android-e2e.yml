@@ -1,0 +1,58 @@
+name: Android E2E
+
+# Maestro で、エミュレーター上のアプリの動作を確かめる。時間がかかるため、
+# android/ を変える PR と手動実行のときだけ動かす（必須チェックには入れない）。
+on:
+  pull_request:
+    paths:
+      - "android/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# このリポジトリは SHA-256 形式のため、checkout の git init も合わせる
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  maestro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: デバッグ用の APK を作る（鍵は使わない）
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Maestro を入れる
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: エミュレーターを速くする（KVM）
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: エミュレーターで Maestro のフローを動かす
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            maestro test android/.maestro/ --format junit --output maestro-report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maestro-report
+          path: maestro-report.xml
+          if-no-files-found: ignore
