@@ -41,6 +41,8 @@ jobs:
           cache-dependency-path: batch/pyproject.toml
       - run: pip install -e .
       - name: 日次処理
+        # ジョブの上限（120 分）より先に打ち切り、失敗として扱う（失敗の通知と自動起票が動くように）
+        timeout-minutes: 110
         env:
           DATE: ${{ inputs.date }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -54,3 +56,12 @@ jobs:
           else
             python -m jpsc.daily
           fi
+      - name: 失敗をスマホに通知する（鍵が無ければ送信を飛ばす）
+        if: failure()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -m jpsc.notify.alert --workflow "$WORKFLOW" --run-url "$RUN_URL"

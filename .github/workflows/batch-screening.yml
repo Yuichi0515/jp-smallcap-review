@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: 対象日（YYYY-MM-DD）。空なら、プランに応じた日（free は 84 日前、light は今日）
+        description: 対象日（YYYY-MM-DD）。空なら、指標が入っている最新の日
         required: false
         default: ""
 
@@ -47,10 +47,16 @@ jobs:
         id: date
         env:
           DATE: ${{ inputs.date }}
-          JQUANTS_PLAN: ${{ vars.JQUANTS_PLAN || 'free' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
+          # 入力が空なら、指標が入っている最新の日（日次処理が追いかけて処理した最後の日）
           if [ -z "$DATE" ]; then
-            DATE=$(python -c 'import os; from jpsc.daily import default_date; print(default_date(os.environ["JQUANTS_PLAN"]))')
+            DATE=$(python -m jpsc.daily --print-latest-metric-date)
+          fi
+          if [ -z "$DATE" ]; then
+            echo "指標がまだありません" >&2
+            exit 1
           fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
       - name: スクリーニング
@@ -74,3 +80,12 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: python -m jpsc.notify.send --date "${{ steps.date.outputs.date }}"
+      - name: 失敗をスマホに通知する（鍵が無ければ送信を飛ばす）
+        if: failure()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -m jpsc.notify.alert --workflow "$WORKFLOW" --run-url "$RUN_URL"
