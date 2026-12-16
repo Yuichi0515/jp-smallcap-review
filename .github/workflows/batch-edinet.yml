@@ -1,0 +1,87 @@
+name: Batch EDINET
+
+# フェーズ2: EDINET の取り込み（手動実行のみ）。書類一覧を期間分取り込み、
+# まだ読んでいない有報・半期報告書・大量保有報告書の中身を最大 limit 件ずつ読む。
+# M6 の試運転中は日次処理につながず、定時実行もしない（12/29 以降に別の issue でつなぐ）。
+# 何度実行しても結果は同じ。書類が多いときは、同じ期間でもう一度実行すると続きを読む。
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 書類一覧の開始日（YYYY-MM-DD）
+        required: true
+      to:
+        description: 書類一覧の終了日（YYYY-MM-DD）
+        required: true
+      limit:
+        description: 書類の中身を読む件数の上限（種類ごと）
+        required: false
+        default: "500"
+
+permissions:
+  contents: read
+
+# 日次処理（batch-data）を待たせないよう、別のグループにする
+concurrency:
+  group: batch-edinet
+  cancel-in-progress: false
+
+# このリポジトリは SHA-256 形式のため、checkout の git init も合わせる
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  edinet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: batch
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      LIMIT: ${{ inputs.limit || '500' }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: batch/pyproject.toml
+      - run: pip install -e .
+      # 一部の日付や書類で失敗しても後の手順は動かし、最後にまとめて失敗にする
+      - name: 書類一覧
+        id: docs
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_docs --from "$FROM" --to "$TO"
+      - name: 有利子負債と棚卸資産
+        id: balance
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_balance --limit "$LIMIT"
+      - name: 大株主と役員
+        id: holders
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_holders --limit "$LIMIT"
+      - name: 大量保有報告書
+        id: large
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_large --limit "$LIMIT"
+      - name: 結果
+        env:
+          DOCS: ${{ steps.docs.outcome }}
+          BALANCE: ${{ steps.balance.outcome }}
+          HOLDERS: ${{ steps.holders.outcome }}
+          LARGE: ${{ steps.large.outcome }}
+        run: |
+          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / 大量保有: $LARGE"
+          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$LARGE"; do
+            if [ "$o" != "success" ]; then
+              echo "失敗した手順があります。ログの各手順を見てください。"
+              exit 1
+            fi
+          done
