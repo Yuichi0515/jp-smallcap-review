@@ -1,0 +1,199 @@
+import io
+import zipfile
+
+import httpx
+
+from jpsc.edinet import EdinetClient, EdinetConfig
+from jpsc.ingest import edinet_balance
+
+CRP = "XBRL_TO_CSV/jpcrp030000-asr-001_X99999-000_2026-03-31_01_2026-06-25.csv"
+HEADER = "要素ID\t項目名\tコンテキストID\t相対年度\t連結・個別\t期間・時点\tユニットID\t単位\t値"
+
+
+def make_zip(assets=True, debt=100):
+    lines = [HEADER]
+    if assets:
+        lines.append("jppfs_cor:Assets\t\tc\t当期末\t連結\t時点\t\t\t1000")
+    lines.append(
+        "\t".join(
+            [
+                "jppfs_cor:ShortTermLoansPayable",
+                "",
+                "c",
+                "当期末",
+                "連結",
+                "時点",
+                "",
+                "",
+                str(debt),
+            ]
+        )
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(CRP, "\r\n".join(lines).encode("utf-16"))
+    return buf.getvalue()
+
+
+def doc(
+    doc_id, submitted="2026-06-25T00:00:00+09:00", code="13010", period_end="2026-03-31", t="120"
+):
+    return {
+        "doc_id": doc_id,
+        "code": code,
+        "doc_type_code": t,
+        "period_end": period_end,
+        "submitted_at": submitted,
+        "processed": False,
+    }
+
+
+class FakeSupabase:
+    def __init__(self, docs, balances=None):
+        self.docs = {d["doc_id"]: dict(d) for d in docs}
+        self.balances = balances or {}
+        self._t = None
+        self._filters = {}
+        self._limit = None
+        self._op = None
+
+    def table(self, name):
+        self._t = name
+        self._filters = {}
+        self._op = None
+        self._limit = None
+        return self
+
+    # 検索の条件は pending_documents の呼び出しに合わせ、未処理の書類だけを返す
+    def select(self, cols):
+        self._op = "select"
+        return self
+
+    def in_(self, *a):
+        return self
+
+    @property
+    def not_(self):
+        return self
+
+    def is_(self, *a):
+        return self
+
+    def eq(self, col, val):
+        self._filters[col] = val
+        return self
+
+    def order(self, col):
+        return self
+
+    def limit(self, n):
+        self._limit = n
+        return self
+
+    def update(self, values):
+        self._op = "update"
+        self._values = values
+        return self
+
+    def upsert(self, row, on_conflict):
+        assert on_conflict == "code,period_end"
+        self._op = "upsert"
+        self._row = row
+        return self
+
+    def execute(self):
+        if self._t == "edinet_documents" and self._op == "select":
+            pending = [d for d in self.docs.values() if not d.get("processed_at")]
+            pending.sort(key=lambda d: d["submitted_at"])
+            return type("R", (), {"data": pending[: self._limit]})()
+        if self._t == "balance_details" and self._op == "select":
+            key = (self._filters["code"], self._filters["period_end"])
+            old = self.balances.get(key)
+            data = [{"submitted_at": old["submitted_at"]}] if old else []
+            return type("R", (), {"data": data})()
+        if self._op == "update":
+            self.docs[self._filters["doc_id"]].update(self._values)
+        elif self._op == "upsert":
+            self.balances[(self._row["code"], self._row["period_end"])] = self._row
+        return None
+
+
+def client_for(zips):
+    def handler(request):
+        doc_id = request.url.path.rsplit("/", 1)[-1]
+        body = zips[doc_id]
+        if isinstance(body, Exception):
+            raise body
+        return httpx.Response(200, content=body)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    return EdinetClient(EdinetConfig("k"), http=http, sleep=lambda s: None)
+
+
+def test_missing_assets_is_error_and_next_document_continues():
+    """Assets が無い書類は保存されず process_error が入り、次の書類に進む"""
+    db = FakeSupabase(
+        [
+            doc("S1", submitted="2026-06-01T00:00:00+09:00", code="11110"),
+            doc("S2", submitted="2026-06-02T00:00:00+09:00", code="22220"),
+        ]
+    )
+    client = client_for({"S1": make_zip(assets=False), "S2": make_zip()})
+    assert edinet_balance.run(client, db, 10) == (1, 1)
+    assert ("11110", "2026-03-31") not in db.balances
+    assert ("22220", "2026-03-31") in db.balances
+    assert "日本基準の貸借対照表が無い" in db.docs["S1"]["process_error"]
+    assert db.docs["S1"]["processed_at"]
+
+
+def test_download_failure_does_not_stop_others():
+    """2 件目の download_csv が例外のとき、1 件目と 3 件目は保存され、2 件目は process_error と processed_at が入る"""
+    db = FakeSupabase(
+        [
+            doc("S1", submitted="2026-06-01T00:00:00+09:00", code="11110"),
+            doc("S2", submitted="2026-06-02T00:00:00+09:00", code="22220"),
+            doc("S3", submitted="2026-06-03T00:00:00+09:00", code="33330"),
+        ]
+    )
+    client = client_for({"S1": make_zip(), "S2": httpx.ConnectError("boom"), "S3": make_zip()})
+    assert edinet_balance.run(client, db, 10) == (2, 1)
+    assert {k[0] for k in db.balances} == {"11110", "33330"}
+    assert db.docs["S2"]["process_error"].startswith("EdinetHTTPError")
+    assert db.docs["S2"]["processed_at"]
+    assert db.docs["S1"]["process_error"] is None
+
+
+def test_newer_correction_overwrites():
+    """提出が新しい訂正報告書は、保存済みの行を置き換える"""
+    old = {"submitted_at": "2026-06-25T00:00:00+09:00", "interest_bearing_debt": 1}
+    db = FakeSupabase(
+        [doc("S2", submitted="2026-07-10T00:00:00+09:00", t="130")],
+        balances={("13010", "2026-03-31"): old},
+    )
+    edinet_balance.run(client_for({"S2": make_zip(debt=555)}), db, 10)
+    assert db.balances[("13010", "2026-03-31")]["interest_bearing_debt"] == 555
+    assert db.balances[("13010", "2026-03-31")]["doc_id"] == "S2"
+
+
+def test_older_document_does_not_overwrite():
+    """古い書類を後から処理しても、保存済みの行は置き換わらない"""
+    old = {"submitted_at": "2026-07-10T00:00:00+09:00", "interest_bearing_debt": 1}
+    db = FakeSupabase(
+        [doc("S1", submitted="2026-06-25T00:00:00+09:00")],
+        balances={("13010", "2026-03-31"): old},
+    )
+    assert edinet_balance.run(client_for({"S1": make_zip(debt=555)}), db, 10) == (1, 0)
+    assert db.balances[("13010", "2026-03-31")] is old
+    assert db.docs["S1"]["processed_at"]
+
+
+def test_limit_caps_processed_documents():
+    """--limit 2 のとき、未処理が 5 件あっても 2 件だけ処理する"""
+    docs = [
+        doc(f"S{i}", submitted=f"2026-06-0{i}T00:00:00+09:00", code=f"1000{i}") for i in range(1, 6)
+    ]
+    db = FakeSupabase(docs)
+    client = client_for({d["doc_id"]: make_zip() for d in docs})
+    assert edinet_balance.run(client, db, 2) == (2, 0)
+    assert len(db.balances) == 2
+    assert sum(1 for d in db.docs.values() if d.get("processed_at")) == 2
