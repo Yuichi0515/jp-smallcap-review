@@ -125,6 +125,14 @@ GitHub Actions の定時実行は、このリポジトリでは 15〜21 時間�
 
 うまく起動しないときは [障害時の対応手順](runbook.md) の「定時に起動しない」を見てください。
 
+## 9. EDINET（フェーズ2）
+
+有利子負債・棚卸資産・大株主・大量保有の取り込みで、EDINET API v2 を使います。API キーは無料です。
+
+1. EDINET の「API 仕様書」のページから「API キーの発行」を開き、案内に従って登録します（無料。メールアドレスと電話番号の SMS 認証が必要です）。ポップアップを許可しないと画面が開かないことがあるので、ブラウザーで許可してください。
+2. 発行された API キー（Subscription-Key）を、GitHub の Secrets に `EDINET_API_KEY` という名前で登録します（Settings → Secrets and variables → Actions → New repository secret）。
+3. キーはリポジトリや issue に書かないでください。
+
 ## あとで必要になるもの
 
 | いつ | 何を |
@@ -132,3 +140,4 @@ GitHub Actions の定時実行は、このリポジトリでは 15〜21 時間�
 | M3 | Vercel のアカウントとリポジトリ連携、SBI 証券 CSV のマスク済みサンプル |
 | M4〜M5 | Firebase プロジェクトと通知送信用サービスアカウント鍵、Android Studio |
 | M6 | J-Quants Light の契約、GitHub の fine-grained token（Actions の Read and write） |
+| フェーズ2 | EDINET の API キー（Secret 名 `EDINET_API_KEY`、9 章） |
