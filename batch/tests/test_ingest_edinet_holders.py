@@ -85,8 +85,11 @@ class FakeClient:
         return doc_id.encode()
 
 
-def edoc(doc_id, code="13010", period_end="2026-03-31", doc_type="120", csv_flag=True):
+def edoc(
+    doc_id, code="13010", period_end="2026-03-31", doc_type="120", csv_flag=True, submitted_at=""
+):
     return {
+        "submitted_at": submitted_at,
         "doc_id": doc_id,
         "code": code,
         "period_end": period_end,
@@ -119,6 +122,23 @@ def test_corrected_report_replaces_old_rows(csv_by_doc):
     assert ing.ingest(FakeClient(), db, 200) == []
     names = {(r["doc_id"], r["holder_name"]) for r in db.tables["shareholders"]}
     assert names == {("PREV", "前期"), ("NEW", "新株主")}
+
+
+def test_replaced_old_document_is_not_reprocessed(csv_by_doc):
+    """訂正で置き換えられた古い書類は、ingest を 2 回続けても新しい書類の行を上書きしない"""
+    docs = [
+        edoc("OLD", submitted_at="2026-06-20"),
+        edoc("NEW", doc_type="130", submitted_at="2026-07-10"),
+    ]
+    new_row = {"code": "13010", "as_of": "2026-03-31", "doc_id": "NEW", "holder_name": "新株主"}
+    db = FakeSupabase(docs, [new_row])
+    csv_by_doc["OLD"] = holder_rows("旧株主")
+    csv_by_doc["NEW"] = holder_rows("新株主")
+    for _ in range(2):
+        assert ing.ingest(FakeClient(), db, 200) == []
+        assert {(r["doc_id"], r["holder_name"]) for r in db.tables["shareholders"]} == {
+            ("NEW", "新株主")
+        }
 
 
 def test_processed_documents_are_skipped(csv_by_doc):

@@ -31,8 +31,13 @@ def _pages(query: Any) -> list[dict[str, Any]]:
 
 
 def pending_documents(supabase: Any, limit: int) -> list[dict[str, Any]]:
-    """shareholders にまだ doc_id が無い有報を、提出の古い順に最大 limit 件返す。"""
-    done = {r["doc_id"] for r in _pages(supabase.table("shareholders").select("doc_id"))}
+    """shareholders にまだ doc_id が無い有報を、提出の古い順に最大 limit 件返す。
+
+    同じ (code, as_of) で提出の新しい書類がすでに保存されているときは、
+    古い書類を未処理に戻さない（訂正で行が消えた古い doc_id の再処理を防ぐ）。
+    """
+    saved = _pages(supabase.table("shareholders").select("doc_id,code,as_of"))
+    done = {r["doc_id"] for r in saved}
     docs = _pages(
         supabase.table("edinet_documents")
         .select("doc_id,code,period_end,submitted_at")
@@ -41,7 +46,25 @@ def pending_documents(supabase: Any, limit: int) -> list[dict[str, Any]]:
         .order("submitted_at")
         .order("doc_id")
     )
-    pending = [d for d in docs if d.get("code") and d["doc_id"] not in done]
+
+    def order_key(d: dict[str, Any]) -> tuple[str, str]:
+        return (d.get("submitted_at") or "", d["doc_id"])
+
+    by_id = {d["doc_id"]: d for d in docs}
+    # (code, as_of) ごとに、保存済みの書類のうち提出が最も新しいものの順序
+    latest_saved: dict[tuple[Any, Any], tuple[str, str]] = {}
+    for r in saved:
+        d = by_id.get(r["doc_id"])
+        key = (r["code"], r["as_of"])
+        if d is not None and order_key(d) > latest_saved.get(key, ("", "")):
+            latest_saved[key] = order_key(d)
+    pending = [
+        d
+        for d in docs
+        if d.get("code")
+        and d["doc_id"] not in done
+        and order_key(d) > latest_saved.get((d["code"], d.get("period_end")), ("", ""))
+    ]
     return pending[:limit]
 
 
@@ -64,7 +87,8 @@ def save_document(client: EdinetClient, supabase: Any, doc: dict[str, Any]) -> i
         }
         for h in holders
     ]
-    # 訂正報告書は、古い書類の行を新しい書類の行で置き換える
+    # 訂正報告書は、古い書類の行を新しい書類の行で置き換える。
+    # delete のあとに insert が失敗しても、doc_id が shareholders に無いので次の実行で再処理される。
     table = supabase.table("shareholders")
     table.delete().eq("code", doc["code"]).eq("as_of", doc["period_end"]).execute()
     if rows:
