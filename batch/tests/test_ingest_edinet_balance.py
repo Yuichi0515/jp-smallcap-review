@@ -10,8 +10,13 @@ CRP = "XBRL_TO_CSV/jpcrp030000-asr-001_X99999-000_2026-03-31_01_2026-06-25.csv"
 HEADER = "要素ID\t項目名\tコンテキストID\t相対年度\t連結・個別\t期間・時点\tユニットID\t単位\t値"
 
 
-def make_zip(assets=True, debt=100):
+def make_zip(assets=True, debt=100, period_end=None):
     lines = [HEADER]
+    if period_end:
+        lines.append(
+            "jpdei_cor:CurrentPeriodEndDateDEI\t\tFilingDateInstant\t提出日時点\t\t時点\t\t\t"
+            + period_end
+        )
     if assets:
         lines.append("jppfs_cor:Assets\t\tc\t当期末\t連結\t時点\t\t\t1000")
     lines.append(
@@ -62,6 +67,7 @@ class FakeSupabase:
         self._filters = {}
         self._op = None
         self._limit = None
+        self._like = None
         return self
 
     # 検索の条件は pending_documents の呼び出しに合わせ、未処理の書類だけを返す
@@ -81,6 +87,10 @@ class FakeSupabase:
 
     def eq(self, col, val):
         self._filters[col] = val
+        return self
+
+    def like(self, col, pattern):
+        self._like = (col, pattern.strip("%"))
         return self
 
     def order(self, col):
@@ -103,7 +113,11 @@ class FakeSupabase:
 
     def execute(self):
         if self._t == "edinet_documents" and self._op == "select":
-            pending = [d for d in self.docs.values() if not d.get("processed_at")]
+            if self._like:
+                col, word = self._like
+                pending = [d for d in self.docs.values() if word in (d.get(col) or "")]
+            else:
+                pending = [d for d in self.docs.values() if not d.get("processed_at")]
             pending.sort(key=lambda d: d["submitted_at"])
             return type("R", (), {"data": pending[: self._limit]})()
         if self._t == "balance_details" and self._op == "select":
@@ -197,3 +211,43 @@ def test_limit_caps_processed_documents():
     assert edinet_balance.run(client, db, 2) == (2, 0)
     assert len(db.balances) == 2
     assert sum(1 for d in db.docs.values() if d.get("processed_at")) == 2
+
+
+def test_null_period_end_is_taken_from_csv():
+    """period_end が null で CSV に CurrentPeriodEndDateDEI があるとき、その日付で balance_details に保存される"""
+    db = FakeSupabase([doc("S1", period_end=None, t="130")])
+    client = client_for({"S1": make_zip(period_end="2026-03-31")})
+    assert edinet_balance.run(client, db, 10) == (1, 0)
+    assert db.balances[("13010", "2026-03-31")]["period_end"] == "2026-03-31"
+
+
+def test_period_end_column_is_preferred_over_csv():
+    """edinet_documents.period_end があるときは CSV ではなくその値を使う"""
+    db = FakeSupabase([doc("S1", period_end="2026-03-31")])
+    client = client_for({"S1": make_zip(period_end="2025-12-31")})
+    edinet_balance.run(client, db, 10)
+    assert list(db.balances) == [("13010", "2026-03-31")]
+
+
+def test_no_period_end_anywhere_is_skipped_not_failed():
+    """period_end も CSV の期末日も無い書類は、process_error に「期末日が無いため対象外」が入り、失敗に数えない"""
+    db = FakeSupabase([doc("S1", period_end=None, t="130")])
+    assert edinet_balance.run(client_for({"S1": make_zip()}), db, 10) == (0, 0)
+    assert db.balances == {}
+    assert "期末日が無いため対象外" in db.docs["S1"]["process_error"]
+    assert db.docs["S1"]["processed_at"]
+
+
+def test_retry_errors_selects_only_period_end_errors():
+    """--retry-errors のとき、「period_end が無い」で処理済みの書類は対象になり、「日本基準の貸借対照表が無い」は対象にならない"""
+    done = "2026-12-01T00:00:00+00:00"
+    retry = doc("S1", period_end=None, t="130")
+    retry.update(processed_at=done, process_error="ValueError: period_end が無い")
+    other = doc("S2", code="22220")
+    other.update(processed_at=done, process_error="ValueError: 日本基準の貸借対照表が無い")
+    db = FakeSupabase([retry, other])
+    ids = [d["doc_id"] for d in edinet_balance.pending_documents(db, 10, retry_errors=True)]
+    assert ids == ["S1"]
+    client = client_for({"S1": make_zip(period_end="2026-03-31")})
+    assert edinet_balance.run(client, db, 10, retry_errors=True) == (1, 0)
+    assert db.docs["S1"]["process_error"] is None

@@ -10,6 +10,7 @@ from jpsc.config import Config
 from jpsc.edinet import EdinetClient, EdinetConfig
 from jpsc.edinet_balance import extract_balance
 from jpsc.edinet_csv import read_csv_zip
+from jpsc.edinet_period import NO_PERIOD_END_MESSAGE, PeriodEndMissingError, resolve_period_end
 
 # 有報、訂正有報、半期報告書、訂正半期報告書
 DOC_TYPES = ["120", "130", "160", "170"]
@@ -21,20 +22,25 @@ def _parse(value: str | None) -> dt.datetime | None:
     return None if not value else dt.datetime.fromisoformat(value)
 
 
-def pending_documents(supabase: Any, limit: int) -> list[dict[str, Any]]:
-    """未処理の書類を、提出の古い順に最大 limit 件返す。"""
-    res = (
+def pending_documents(
+    supabase: Any, limit: int, retry_errors: bool = False
+) -> list[dict[str, Any]]:
+    """未処理の書類を、提出の古い順に最大 limit 件返す。
+
+    retry_errors のときは、未処理ではなく、process_error に period_end を含む書類を返す。
+    """
+    query = (
         supabase.table("edinet_documents")
         .select("doc_id,code,doc_type_code,period_end,submitted_at")
         .in_("doc_type_code", DOC_TYPES)
         .not_.is_("code", "null")
         .eq("csv_flag", True)
-        .is_("processed_at", "null")
-        .order("submitted_at")
-        .limit(limit)
-        .execute()
     )
-    return res.data
+    if retry_errors:
+        query = query.like("process_error", "%period_end%")
+    else:
+        query = query.is_("processed_at", "null")
+    return query.order("submitted_at").limit(limit).execute().data
 
 
 def _is_newer_or_same(supabase: Any, code: str, period_end: str, submitted_at: str | None) -> bool:
@@ -56,17 +62,19 @@ def _is_newer_or_same(supabase: Any, code: str, period_end: str, submitted_at: s
 
 
 def process_document(client: EdinetClient, supabase: Any, doc: dict[str, Any]) -> bool:
-    """1 件を処理する。保存したら True、古い書類で見送ったら False。失敗は例外。"""
-    if not doc.get("period_end"):
-        raise ValueError("period_end が無い")
+    """1 件を処理する。保存したら True、古い書類で見送ったら False。
+
+    失敗は例外。期末日がどこにも無いときは PeriodEndMissingError。
+    """
     rows = read_csv_zip(client.download_csv(doc["doc_id"]))
+    period_end = resolve_period_end(doc, rows)
     balance = extract_balance(rows, doc["doc_type_code"])
-    if not _is_newer_or_same(supabase, doc["code"], doc["period_end"], doc.get("submitted_at")):
+    if not _is_newer_or_same(supabase, doc["code"], period_end, doc.get("submitted_at")):
         return False
     supabase.table("balance_details").upsert(
         {
             "code": doc["code"],
-            "period_end": doc["period_end"],
+            "period_end": period_end,
             "doc_id": doc["doc_id"],
             "doc_type_code": doc["doc_type_code"],
             "consolidated": balance.consolidated,
@@ -88,14 +96,19 @@ def _mark(supabase: Any, doc_id: str, error: str | None) -> None:
     ).execute()
 
 
-def run(client: EdinetClient, supabase: Any, limit: int) -> tuple[int, int]:
-    """未処理の書類を処理し、(成功, 失敗) の件数を返す。"""
+def run(
+    client: EdinetClient, supabase: Any, limit: int, retry_errors: bool = False
+) -> tuple[int, int]:
+    """未処理の書類を処理し、(成功, 失敗) の件数を返す。期末日が無い書類は対象外で、どちらにも数えない。"""
     ok = failed = 0
-    for doc in pending_documents(supabase, limit):
+    for doc in pending_documents(supabase, limit, retry_errors):
         error = None
         try:
             process_document(client, supabase, doc)
             ok += 1
+        except PeriodEndMissingError:
+            error = NO_PERIOD_END_MESSAGE
+            print(f"{doc['doc_id']}: {NO_PERIOD_END_MESSAGE}")
         except Exception as e:  # noqa: BLE001 - 1 件の失敗で止めず、理由を残して次へ進む
             error = f"{type(e).__name__}: {e}"[:MAX_ERROR_CHARS]
             failed += 1
@@ -109,6 +122,11 @@ def main(argv: list[str] | None = None) -> None:
         description="有報・半期報告書から有利子負債と棚卸資産を取り込む"
     )
     parser.add_argument("--limit", type=int, default=200, help="処理する書類の最大件数")
+    parser.add_argument(
+        "--retry-errors",
+        action="store_true",
+        help="process_error に period_end が入っている書類を、処理済みでも再処理する",
+    )
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit は 1 以上にしてください")
@@ -118,7 +136,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = Config.from_env()
     supabase = create_client(cfg.supabase_url, cfg.supabase_service_role_key)
     client = EdinetClient(EdinetConfig.from_env())
-    ok, failed = run(client, supabase, args.limit)
+    ok, failed = run(client, supabase, args.limit, args.retry_errors)
     print(f"{ok} 件を保存し、{failed} 件が失敗しました")
 
 

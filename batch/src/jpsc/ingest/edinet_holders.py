@@ -10,6 +10,7 @@ from jpsc.config import Config
 from jpsc.edinet import EdinetClient, EdinetConfig
 from jpsc.edinet_csv import read_csv_zip
 from jpsc.edinet_holders import parse_holders
+from jpsc.edinet_period import NO_PERIOD_END_MESSAGE, PeriodEndMissingError, resolve_period_end
 
 PAGE_SIZE = 1000
 # 失敗ログに入れるエラー本文の最大文字数
@@ -69,14 +70,17 @@ def pending_documents(supabase: Any, limit: int) -> list[dict[str, Any]]:
 
 
 def save_document(client: EdinetClient, supabase: Any, doc: dict[str, Any]) -> int:
-    """1 件の書類を読み、同じ (code, as_of) の行を消してから入れ直す。保存した行数を返す。"""
-    if not doc.get("period_end"):
-        raise ValueError("period_end がありません")
-    holders = parse_holders(read_csv_zip(client.download_csv(doc["doc_id"])))
+    """1 件の書類を読み、同じ (code, as_of) の行を消してから入れ直す。保存した行数を返す。
+
+    期末日がどこにも無いときは PeriodEndMissingError（保存しない）。
+    """
+    csv_rows = read_csv_zip(client.download_csv(doc["doc_id"]))
+    period_end = resolve_period_end(doc, csv_rows)
+    holders = parse_holders(csv_rows)
     rows = [
         {
             "code": doc["code"],
-            "as_of": doc["period_end"],
+            "as_of": period_end,
             "doc_id": doc["doc_id"],
             "rank": h.rank,
             "holder_name": h.holder_name,
@@ -90,7 +94,7 @@ def save_document(client: EdinetClient, supabase: Any, doc: dict[str, Any]) -> i
     # 訂正報告書は、古い書類の行を新しい書類の行で置き換える。
     # delete のあとに insert が失敗しても、doc_id が shareholders に無いので次の実行で再処理される。
     table = supabase.table("shareholders")
-    table.delete().eq("code", doc["code"]).eq("as_of", doc["period_end"]).execute()
+    table.delete().eq("code", doc["code"]).eq("as_of", period_end).execute()
     if rows:
         supabase.table("shareholders").insert(rows).execute()
     return len(rows)
@@ -102,6 +106,9 @@ def ingest(client: EdinetClient, supabase: Any, limit: int) -> list[str]:
     for doc in pending_documents(supabase, limit):
         try:
             n = save_document(client, supabase, doc)
+        except PeriodEndMissingError:
+            print(f"{doc['doc_id']}: {NO_PERIOD_END_MESSAGE}")
+            continue
         except Exception as e:  # noqa: BLE001 - 1 件の失敗で全体を止めず、doc_id を残す
             print(
                 f"{doc['doc_id']}: 失敗しました（{type(e).__name__}: {str(e)[:MAX_ERROR_CHARS]}）"

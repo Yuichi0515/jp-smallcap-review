@@ -185,6 +185,27 @@ def test_only_target_documents_in_old_first_order(csv_by_doc):
     assert [d["doc_id"] for d in ing.pending_documents(db, 2)] == ["A", "E"]
 
 
+def test_null_period_end_is_taken_from_csv(csv_by_doc):
+    """period_end が null で CSV に CurrentPeriodEndDateDEI があるとき、as_of がその日付で保存される"""
+    db = FakeSupabase([edoc("N1", period_end=None, doc_type="130")])
+    csv_by_doc["N1"] = [
+        csv_row("jpdei_cor:CurrentPeriodEndDateDEI", "FilingDateInstant", "2026-03-31"),
+        *holder_rows("株主"),
+    ]
+    assert ing.ingest(FakeClient(), db, 200) == []
+    assert [r["as_of"] for r in db.tables["shareholders"]] == ["2026-03-31"]
+
+
+def test_no_period_end_anywhere_is_skipped_not_failed(csv_by_doc, capsys):
+    """period_end も CSV の期末日も無い書類は保存せず、失敗に数えず（終了コード 0）次に進む"""
+    db = FakeSupabase([edoc("N1", period_end=None, doc_type="130"), edoc("N2", code="13020")])
+    csv_by_doc["N1"] = holder_rows("株主")
+    csv_by_doc["N2"] = holder_rows("株主2")
+    assert ing.ingest(FakeClient(), db, 200) == []
+    assert {r["doc_id"] for r in db.tables["shareholders"]} == {"N2"}
+    assert "期末日が無いため対象外" in capsys.readouterr().out
+
+
 class _Cfg:
     supabase_url = "u"
     supabase_service_role_key = "k"
