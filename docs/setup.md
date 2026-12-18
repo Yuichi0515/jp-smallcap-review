@@ -138,7 +138,7 @@ GitHub Actions の定時実行は、このリポジトリでは 15〜21 時間�
 1. GitHub の Actions → **Batch EDINET** → Run workflow を開きます。
 2. `from` と `to` に書類一覧の期間を入れます（例: 2025-12-01 と 2025-12-31）。1 か月ずつ区切って実行してかまいません。有報は決算期末の約 3 か月後に出るため、1 年分を取り込むと、すべての会社の最新の有報がそろいます。
 3. `limit` は、書類の中身を種類ごとに何件読むかの上限です（既定 2000）。読み残しがあれば、同じ期間でもう一度実行すると続きを読みます（何度実行しても結果は同じです）。
-4. 平日 22:00（日本時間）に定時でも動き、直近 4 日分の書類と読み残しを読んで、指標（`metrics_edinet_daily`）を計算します。日次処理とは別のワークフローで、`metrics_daily` には書きません。
+4. 平日 22:00（日本時間）に定時でも動きます。GitHub の定時実行は遅れるため、Supabase の SQL Editor で [`supabase/ops/batch_edinet_schedule.sql`](../supabase/ops/batch_edinet_schedule.sql) を 1 回実行して、Supabase から起動します（8-2 のトークンを使います）。毎回、直近 4 日分の書類と読み残しを読んで、指標（`metrics_edinet_daily`）を計算します。日次処理とは別のワークフローで、`metrics_daily` には書きません。
 
 ## あとで必要になるもの
 
