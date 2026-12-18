@@ -1,0 +1,162 @@
+"""カタリスト検知の通知。監視・保有の銘柄に、アクティビストの大量保有報告や清原流の判定変化があれば通知する。
+
+日次処理とは別のコマンド（python -m jpsc.catalyst --date YYYY-MM-DD）。EDINET の取り込みのあとに動かす。
+notification_rules にはまだこの種類が無いため、設定が無くても有効として扱う。
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import sys
+from typing import Any
+
+from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
+from jpsc.notify import send
+from jpsc.notify.run import load_plans, save_notifications
+from jpsc.screening.run import UserResolveError, resolve_user_id
+
+JST = dt.timezone(dt.timedelta(hours=9))
+ACTIVIST_DAYS = 4  # 対象日の 4 日前から対象日まで
+
+
+def latest_metric_date(supabase: Any) -> str | None:
+    """metrics_edinet_daily でいちばん新しい日。無ければ None。"""
+    rows = (
+        supabase.table("metrics_edinet_daily")
+        .select("metric_date")
+        .order("metric_date", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    return str(rows[0]["metric_date"]) if rows else None
+
+
+def _percent(ratio: Any) -> str | None:
+    if ratio is None:
+        return None
+    return f"{round(float(ratio) * 100, 2):g}%"
+
+
+def activist_notifications(
+    supabase: Any, plans: list[dict[str, Any]], date: str
+) -> list[dict[str, Any]]:
+    """対象日の 4 日前（日本時間）から対象日までに提出された、アクティビストの大量保有報告。"""
+    day = dt.date.fromisoformat(date)
+    start = dt.datetime.combine(day - dt.timedelta(days=ACTIVIST_DAYS), dt.time(), JST)
+    end = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), JST)
+    names = {p["code"]: p["name"] for p in plans}
+    if not names:
+        return []
+    rows = (
+        supabase.table("large_holdings")
+        .select("*")
+        .in_("code", list(names))
+        .eq("is_activist", True)
+        .gte("filed_at", start.isoformat())
+        .lt("filed_at", end.isoformat())
+        .order("filed_at")
+        .execute()
+        .data
+        or []
+    )
+    out = []
+    for r in rows:
+        ratio = _percent(r.get("ratio")) or "割合不明"
+        prev = _percent(r.get("ratio_prev"))
+        lines = [
+            f"前回の割合: {prev}" if prev else None,
+            f"保有目的: {r['purpose']}" if r.get("purpose") else None,
+        ]
+        name = names[r["code"]]
+        out.append(
+            {
+                "type": "catalyst_activist",
+                "priority": "high",
+                "code": r["code"],
+                "title": f"{name}: {r['filer_name']} が大量保有報告（{ratio}）",
+                "body": "\n".join(x for x in lines if x) or None,
+                "dedupe_key": f"catalyst_activist:{r['doc_id']}",
+                "detail": {"doc_id": r["doc_id"], "ratio": r.get("ratio")},
+            }
+        )
+    return out
+
+
+def _level_rows(supabase: Any, code: str) -> Any:
+    return supabase.table("metrics_edinet_daily").select("kiyohara_level").eq("code", code)
+
+
+def kiyohara_notifications(
+    supabase: Any, plans: list[dict[str, Any]], date: str
+) -> list[dict[str, Any]]:
+    """清原流の判定が、現実的な 0.5 倍超えに入った・外れた銘柄。その日の行が無ければ判定しない。"""
+    out = []
+    for p in plans:
+        code = p["code"]
+        today = _level_rows(supabase, code).eq("metric_date", date).execute().data or []
+        if not today:
+            continue
+        before = _level_rows(supabase, code).lt("metric_date", date)
+        prev = before.order("metric_date", desc=True).limit(1).execute().data or []
+        was = bool(prev) and prev[0].get("kiyohara_level") == KIYOHARA_REALISTIC_05X
+        now = today[0].get("kiyohara_level") == KIYOHARA_REALISTIC_05X
+        if was == now:
+            continue
+        text = "入りました" if now else "外れました"
+        out.append(
+            {
+                "type": "catalyst_kiyohara_realistic",
+                "priority": "mid",
+                "code": code,
+                "title": f"{p['name']}: 清原流の判定が現実的な 0.5 倍超えに{text}",
+                "body": None,
+                "dedupe_key": f"catalyst_kiyohara_realistic:{code}:{date}",
+                "detail": {"entered": now},
+            }
+        )
+    return out
+
+
+def run(supabase: Any, date: str, service_account_json: str) -> int:
+    """通知を判定して保存し、その日の未送信の通知を送る。終了コードを返す。"""
+    try:
+        user_id = resolve_user_id(supabase)
+    except UserResolveError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    plans = load_plans(supabase, user_id, date)
+    items = activist_notifications(supabase, plans, date) + kiyohara_notifications(
+        supabase, plans, date
+    )
+    created = save_notifications(supabase, user_id, date, items)
+    print(f"通知を {created} 件作りました")
+    return send.run(supabase, date, service_account_json)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="アクティビストの参入と清原流の判定変化を通知")
+    parser.add_argument(
+        "--date", help="対象日（YYYY-MM-DD）。省くと metrics_edinet_daily の最新の日"
+    )
+    args = parser.parse_args(argv)
+
+    from supabase import create_client
+
+    from jpsc.config import Config
+
+    cfg = Config.from_env()
+    supabase = create_client(cfg.supabase_url, cfg.supabase_service_role_key)
+    date = args.date or latest_metric_date(supabase)
+    if not date:
+        print("metrics_edinet_daily に行が無いため、何もしません")
+        return 0
+    dt.date.fromisoformat(date)
+    return run(supabase, date, os.environ.get("FIREBASE_SERVICE_ACCOUNT", ""))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
