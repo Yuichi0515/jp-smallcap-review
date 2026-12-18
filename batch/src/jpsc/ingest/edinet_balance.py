@@ -16,6 +16,8 @@ from jpsc.edinet_period import NO_PERIOD_END_MESSAGE, PeriodEndMissingError, res
 DOC_TYPES = ["120", "130", "160", "170"]
 # process_error に入れるエラー本文の最大文字数
 MAX_ERROR_CHARS = 500
+# Supabase（PostgREST）が 1 回の select で返す最大行数
+PAGE_SIZE = 1000
 
 
 def _parse(value: str | None) -> dt.datetime | None:
@@ -40,7 +42,17 @@ def pending_documents(
         query = query.like("process_error", "%period_end%")
     else:
         query = query.is_("processed_at", "null")
-    return query.order("submitted_at").limit(limit).execute().data
+    # ページをまたいでも順序がぶれないよう、同じ提出日時は doc_id で決める
+    query = query.order("submitted_at").order("doc_id")
+    rows: list[dict[str, Any]] = []
+    while len(rows) < limit:
+        start = len(rows)
+        end = start + min(PAGE_SIZE, limit - start) - 1
+        data = query.range(start, end).execute().data or []
+        rows.extend(data)
+        if len(data) < PAGE_SIZE:
+            break
+    return rows[:limit]
 
 
 def _is_newer_or_same(supabase: Any, code: str, period_end: str, submitted_at: str | None) -> bool:

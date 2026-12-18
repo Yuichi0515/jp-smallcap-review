@@ -61,12 +61,15 @@ class FakeSupabase:
         self._filters = {}
         self._limit = None
         self._op = None
+        self._range = None
+        self.selects = []
 
     def table(self, name):
         self._t = name
         self._filters = {}
         self._op = None
         self._limit = None
+        self._range = None
         self._like = None
         return self
 
@@ -100,6 +103,11 @@ class FakeSupabase:
         self._limit = n
         return self
 
+    def range(self, start, end):
+        # PostgREST は 1 回に最大 1000 行までしか返さない
+        self._range = (start, min(end, start + 999))
+        return self
+
     def update(self, values):
         self._op = "update"
         self._values = values
@@ -118,7 +126,11 @@ class FakeSupabase:
                 pending = [d for d in self.docs.values() if word in (d.get(col) or "")]
             else:
                 pending = [d for d in self.docs.values() if not d.get("processed_at")]
-            pending.sort(key=lambda d: d["submitted_at"])
+            pending.sort(key=lambda d: (d["submitted_at"], d["doc_id"]))
+            self.selects.append(self._range)
+            if self._range is not None:
+                start, end = self._range
+                return type("R", (), {"data": pending[start : end + 1]})()
             return type("R", (), {"data": pending[: self._limit]})()
         if self._t == "balance_details" and self._op == "select":
             key = (self._filters["code"], self._filters["period_end"])
@@ -251,3 +263,54 @@ def test_retry_errors_selects_only_period_end_errors():
     client = client_for({"S1": make_zip(period_end="2026-03-31")})
     assert edinet_balance.run(client, db, 10, retry_errors=True) == (1, 0)
     assert db.docs["S1"]["process_error"] is None
+
+
+def many_docs(n, error=False):
+    docs = []
+    for i in range(n):
+        d = doc(
+            f"D{i:05d}",
+            submitted=f"2026-06-01T{i // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}+09:00",
+        )
+        if error:
+            d["process_error"] = "period_end が見つかりません"
+        docs.append(d)
+    return docs
+
+
+def test_limit_2000_with_2500_pending_reads_two_pages():
+    """未処理 2,500 件で --limit 2000 のとき、2,000 件が対象になり select は 1000、1000 の 2 回"""
+    db = FakeSupabase(many_docs(2500))
+    rows = edinet_balance.pending_documents(db, 2000)
+    assert len(rows) == 2000
+    assert db.selects == [(0, 999), (1000, 1999)]
+
+
+def test_300_pending_with_limit_2000_reads_once():
+    """未処理 300 件で --limit 2000 のとき、300 件が対象になり select は 1 回"""
+    db = FakeSupabase(many_docs(300))
+    assert len(edinet_balance.pending_documents(db, 2000)) == 300
+    assert len(db.selects) == 1
+
+
+def test_limit_1500_stops_at_1500():
+    """--limit 1500 のとき、1,500 件で止まる"""
+    db = FakeSupabase(many_docs(2500))
+    assert len(edinet_balance.pending_documents(db, 1500)) == 1500
+    assert db.selects == [(0, 999), (1000, 1499)]
+
+
+def test_retry_errors_also_pages():
+    """--retry-errors のときも、同じようにページを分けて取る"""
+    db = FakeSupabase(many_docs(2500, error=True))
+    assert len(edinet_balance.pending_documents(db, 2000, retry_errors=True)) == 2000
+    assert db.selects == [(0, 999), (1000, 1999)]
+
+
+def test_order_is_oldest_submitted_first_across_pages():
+    """並び順が submitted_at の古い順のまま"""
+    db = FakeSupabase(many_docs(1200)[::-1])
+    rows = edinet_balance.pending_documents(db, 1100)
+    keys = [r["submitted_at"] for r in rows]
+    assert keys == sorted(keys)
+    assert len({r["doc_id"] for r in rows}) == 1100
