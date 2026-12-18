@@ -1,10 +1,14 @@
 name: Batch EDINET
 
-# フェーズ2: EDINET の取り込み（手動実行のみ）。書類一覧を期間分取り込み、
-# まだ読んでいない有報・半期報告書・大量保有報告書の中身を最大 limit 件ずつ読む。
-# M6 の試運転中は日次処理につながず、定時実行もしない（12/29 以降に別の issue でつなぐ）。
+# フェーズ2: EDINET の取り込みと指標の計算。書類一覧を期間分取り込み、
+# まだ読んでいない有報・半期報告書・大量保有報告書の中身を最大 limit 件ずつ読み、
+# 最後に metrics_edinet_daily（現実的なネットキャッシュ、修正 PER など）を計算する。
+# 日次処理（batch-daily、batch-screening）とは別のワークフローで、metrics_daily には書かない。
 # 何度実行しても結果は同じ。書類が多いときは、同じ期間でもう一度実行すると続きを読む。
 on:
+  # 平日 22:00（日本時間）。日次処理（18:00 起動、上限 120 分）とスクリーニングの後
+  schedule:
+    - cron: "0 13 * * 1-5"
   workflow_dispatch:
     inputs:
       from:
@@ -16,7 +20,7 @@ on:
       limit:
         description: 書類の中身を読む件数の上限（種類ごと）
         required: false
-        default: "500"
+        default: "2000"
 
 permissions:
   contents: read
@@ -40,7 +44,7 @@ jobs:
     env:
       FROM: ${{ inputs.from }}
       TO: ${{ inputs.to }}
-      LIMIT: ${{ inputs.limit || '500' }}
+      LIMIT: ${{ inputs.limit || '2000' }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
@@ -54,11 +58,21 @@ jobs:
           cache: pip
           cache-dependency-path: batch/pyproject.toml
       - run: pip install -e .
+      # 手動実行は入力の期間、定時実行は直近 4 日分（週末を含む）の書類一覧を取り込む
+      - name: 期間
+        run: |
+          if [ -n "$FROM" ] && [ -n "$TO" ]; then
+            echo "DOCS_FROM=$FROM" >> "$GITHUB_ENV"
+            echo "DOCS_TO=$TO" >> "$GITHUB_ENV"
+          else
+            echo "DOCS_FROM=$(TZ=Asia/Tokyo date -d '4 days ago' +%F)" >> "$GITHUB_ENV"
+            echo "DOCS_TO=$(TZ=Asia/Tokyo date +%F)" >> "$GITHUB_ENV"
+          fi
       # 一部の日付や書類で失敗しても後の手順は動かし、最後にまとめて失敗にする
       - name: 書類一覧
         id: docs
         continue-on-error: true
-        run: python -m jpsc.ingest.edinet_docs --from "$FROM" --to "$TO"
+        run: python -m jpsc.ingest.edinet_docs --from "$DOCS_FROM" --to "$DOCS_TO"
       - name: 有利子負債と棚卸資産
         id: balance
         continue-on-error: true
@@ -67,19 +81,29 @@ jobs:
         id: holders
         continue-on-error: true
         run: python -m jpsc.ingest.edinet_holders --limit "$LIMIT"
+      - name: EDINET コードの対応表
+        id: codes
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_codes
       - name: 大量保有報告書
         id: large
         continue-on-error: true
         run: python -m jpsc.ingest.edinet_large --limit "$LIMIT"
+      - name: EDINET の指標
+        id: metrics
+        continue-on-error: true
+        run: python -m jpsc.edinet_daily
       - name: 結果
         env:
           DOCS: ${{ steps.docs.outcome }}
           BALANCE: ${{ steps.balance.outcome }}
           HOLDERS: ${{ steps.holders.outcome }}
+          CODES: ${{ steps.codes.outcome }}
           LARGE: ${{ steps.large.outcome }}
+          METRICS: ${{ steps.metrics.outcome }}
         run: |
-          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / 大量保有: $LARGE"
-          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$LARGE"; do
+          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / コード表: $CODES / 大量保有: $LARGE / 指標: $METRICS"
+          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$CODES" "$LARGE" "$METRICS"; do
             if [ "$o" != "success" ]; then
               echo "失敗した手順があります。ログの各手順を見てください。"
               exit 1
