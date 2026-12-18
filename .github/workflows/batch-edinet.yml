@@ -2,7 +2,7 @@ name: Batch EDINET
 
 # フェーズ2: EDINET の取り込みと指標の計算。書類一覧を期間分取り込み、
 # まだ読んでいない有報・半期報告書・大量保有報告書の中身を最大 limit 件ずつ読み、
-# 最後に metrics_edinet_daily（現実的なネットキャッシュ、修正 PER など）を計算する。
+# metrics_edinet_daily（現実的なネットキャッシュ、修正 PER など）を計算し、カタリストを通知する。
 # 日次処理（batch-daily、batch-screening）とは別のワークフローで、metrics_daily には書かない。
 # 何度実行しても結果は同じ。書類が多いときは、同じ期間でもう一度実行すると続きを読む。
 on:
@@ -93,6 +93,13 @@ jobs:
         id: metrics
         continue-on-error: true
         run: python -m jpsc.edinet_daily
+      # 保有・監視銘柄のアクティビストの大量保有と、清原流（現実的）の判定変化を通知する
+      - name: カタリスト通知
+        id: catalyst
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python -m jpsc.catalyst
       - name: 結果
         env:
           DOCS: ${{ steps.docs.outcome }}
@@ -101,9 +108,10 @@ jobs:
           CODES: ${{ steps.codes.outcome }}
           LARGE: ${{ steps.large.outcome }}
           METRICS: ${{ steps.metrics.outcome }}
+          CATALYST: ${{ steps.catalyst.outcome }}
         run: |
-          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / コード表: $CODES / 大量保有: $LARGE / 指標: $METRICS"
-          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$CODES" "$LARGE" "$METRICS"; do
+          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / コード表: $CODES / 大量保有: $LARGE / 指標: $METRICS / 通知: $CATALYST"
+          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$CODES" "$LARGE" "$METRICS" "$CATALYST"; do
             if [ "$o" != "success" ]; then
               echo "失敗した手順があります。ログの各手順を見てください。"
               exit 1
