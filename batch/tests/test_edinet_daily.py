@@ -60,16 +60,17 @@ class Query:
     def execute(self):
         self.db.calls.append((self.name, self.op))
         if self.op == "upsert":
-            if (
-                self.name in self.db.fail_codes
-                and self.row["code"] in self.db.fail_codes[self.name]
-            ):
+            batch = self.row if isinstance(self.row, list) else [self.row]
+            self.db.upsert_sizes.append(len(batch))
+            bad = self.db.fail_codes.get(self.name, set())
+            if any(r["code"] in bad for r in batch):
                 raise RuntimeError("boom")
             keys = self.conflict.split(",")
             table = self.db.tables.setdefault(self.name, [])
-            table[:] = [r for r in table if [r[k] for k in keys] != [self.row[k] for k in keys]]
-            table.append(self.row)
-            return type("R", (), {"data": [self.row]})()
+            for row in batch:
+                table[:] = [r for r in table if [r[k] for k in keys] != [row[k] for k in keys]]
+                table.append(row)
+            return type("R", (), {"data": batch})()
         rows = [r for r in self.db.tables.get(self.name, []) if self._match(r)]
         for col, desc in reversed(self.orders):
             rows.sort(key=lambda r: str(r.get(col)), reverse=desc)
@@ -85,6 +86,7 @@ class FakeDb:
         self.tables = {k: list(v) for k, v in tables.items()}
         self.calls = []
         self.fail_codes = {}
+        self.upsert_sizes = []
 
     def table(self, name):
         return Query(self, name)
@@ -256,3 +258,42 @@ def test_1000行を超える読み込みはページを分ける():
     db = make_db(codes=())
     db.tables["metrics_daily"] = [{"code": f"{i:05d}", "metric_date": DAY} for i in range(2500)]
     assert len(ed.target_codes(db, DAY)) == 2500
+
+
+def test_450銘柄ならdaily_pricesの問い合わせは3回に分かれる():
+    """対象が 450 銘柄のとき、daily_prices への問い合わせが 3 回（200、200、50 銘柄）に分かれる"""
+    db = make_db(codes=tuple(f"{i:05d}" for i in range(450)))
+    ed.run(db, DAY)
+    assert db.calls.count(("daily_prices", "select")) == 3
+
+
+def test_upsertは500行ずつまとめる():
+    """450 銘柄なら upsert は 1 回（450 行）、1,200 銘柄なら 3 回（500、500、200 行）"""
+    db = make_db(codes=tuple(f"{i:05d}" for i in range(450)))
+    ed.run(db, DAY)
+    assert db.upsert_sizes == [450]
+    db = make_db(codes=tuple(f"{i:05d}" for i in range(1200)))
+    ed.run(db, DAY)
+    assert db.upsert_sizes == [500, 500, 200]
+
+
+def test_保存件数を出力する(capsys):
+    """最後に「3 銘柄を保存しました（対象日 2026-12-10、」で始まる行が出力される"""
+    ed.run(make_db(), DAY)
+    assert f"3 銘柄を保存しました（対象日 {DAY}、" in capsys.readouterr().out
+
+
+def test_計算で例外が起きた銘柄以外は保存する(monkeypatch):
+    """1 銘柄の計算で例外が起きたとき、ほかは保存され、その銘柄コードが失敗として返る"""
+    real = ed.calc_edinet_metrics
+
+    def boom(close, latest, fy, balance, holders):
+        if close == 999.0:
+            raise ValueError("x")
+        return real(close, latest, fy, balance, holders)
+
+    monkeypatch.setattr(ed, "calc_edinet_metrics", boom)
+    db = make_db()
+    db.tables["daily_prices"][1]["close"] = 999.0
+    assert ed.run(db, DAY) == ["2222"]
+    assert sorted(saved(db)) == ["1111", "3333"]
