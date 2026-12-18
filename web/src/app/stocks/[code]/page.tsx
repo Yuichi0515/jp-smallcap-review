@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
 import { computeChartGeometry } from "@/lib/stocks/chart";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
 import { createClient } from "@/lib/supabase/server";
+import { AnalysisReports } from "./reports";
 
 const W = 600;
 const H = 200;
@@ -23,6 +25,10 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
   const supabase = await createClient();
   const d = await loadStockDetail(supabase, decodeURIComponent(code));
   if (!d) notFound();
+  const [reports, hypotheses] = await Promise.all([
+    loadReports(supabase, d.code),
+    loadHypothesisOptions(supabase, d.code),
+  ]);
   const m = d.metrics;
   const chart = computeChartGeometry(d.prices, W, H);
 
@@ -149,6 +155,8 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
           </tbody>
         </table>
       )}
+
+      <AnalysisReports code={d.code} reports={reports} hypotheses={hypotheses} />
     </main>
   );
 }
