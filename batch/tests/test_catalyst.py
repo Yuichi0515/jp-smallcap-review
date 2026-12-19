@@ -99,9 +99,10 @@ def holding(filed_at, is_activist=True, code="13010", doc_id="S100A"):
     }
 
 
-def make_db(status="planned", large=None, metrics=None):
+def make_db(status="planned", large=None, metrics=None, docs=None):
     return FakeSupabase(
         {
+            "edinet_documents": docs or [],
             "stocks": [{"code": "13010", "name": "極洋"}],
             "plans": [{"user_id": "u1", "code": "13010", "status": status, "entry_price": 1000.0}],
             "daily_prices": [{"code": "13010", "trade_date": DATE, "close": 1200.0}],
@@ -265,3 +266,68 @@ def test_日付を省くとmetrics_edinet_dailyの最新の日になる():
     db = make_db(metrics=[level("2026-12-09", None), level(DATE, REALISTIC)])
     assert catalyst.latest_metric_date(db) == DATE
     assert catalyst.latest_metric_date(make_db()) is None
+
+
+def tob_doc(submitted_at, doc_type="240", code="13010", doc_id="S100T"):
+    return {
+        "doc_id": doc_id,
+        "code": code,
+        "doc_type_code": doc_type,
+        "filer_name": "ABC ホールディングス",
+        "submitted_at": submitted_at,
+    }
+
+
+def test_公開買付届出書で高優先度のTOB通知が1件作られる():
+    """受け入れ条件: 監視中の銘柄に 240 が 4 日前以内に出ると catalyst_tob / high の通知が 1 件。"""
+    db = make_db(docs=[tob_doc("2026-12-08T10:00:00+09:00")])
+    catalyst.run(db, DATE, "")
+    (n,) = db.tables["notifications"]
+    assert (n["type"], n["priority"], n["code"]) == ("catalyst_tob", "high", "13010")
+    assert n["title"] == "極洋: ABC ホールディングスが公開買付届出書を提出"
+    assert n["dedupe_key"] == "catalyst_tob:S100T"
+
+
+def test_意見表明報告書の通知():
+    """受け入れ条件: 290 のタイトルは「意見表明報告書を提出」。"""
+    db = make_db(docs=[tob_doc("2026-12-08T10:00:00+09:00", doc_type="290")])
+    catalyst.run(db, DATE, "")
+    assert [n["title"] for n in db.tables["notifications"]] == ["極洋: 意見表明報告書を提出"]
+
+
+def test_TOBは4日前より前の提出なら通知されない():
+    """受け入れ条件: 対象日の 4 日前より前（前日 23:59 日本時間）は通知なし。境界の 0:00 は対象。"""
+    db = make_db(docs=[tob_doc("2026-12-05T23:59:00+09:00")])
+    catalyst.run(db, DATE, "")
+    assert db.tables["notifications"] == []
+    db = make_db(docs=[tob_doc("2026-12-06T00:00:00+09:00")])
+    catalyst.run(db, DATE, "")
+    assert len(db.tables["notifications"]) == 1
+
+
+def test_TOBは監視していない銘柄と対象外の書類種別では通知されない():
+    """受け入れ条件: 計画に無い銘柄、240・290 以外の書類では通知なし。"""
+    db = make_db(
+        docs=[
+            tob_doc("2026-12-08T10:00:00+09:00", code="99990", doc_id="S1"),
+            tob_doc("2026-12-08T10:00:00+09:00", doc_type="120", doc_id="S2"),
+        ]
+    )
+    catalyst.run(db, DATE, "")
+    assert db.tables["notifications"] == []
+
+
+def test_TOBを同じ書類で2回実行しても通知は1件のまま():
+    """受け入れ条件: dedupe_key は catalyst_tob:<doc_id>。"""
+    db = make_db(docs=[tob_doc("2026-12-08T10:00:00+09:00")])
+    catalyst.run(db, DATE, "")
+    catalyst.run(db, DATE, "")
+    assert len(db.tables["notifications"]) == 1
+
+
+def test_TOBの設定がオフなら通知は作られない():
+    """受け入れ条件: catalyst_tob が enabled: false のとき、通知は作られない。"""
+    db = make_db(docs=[tob_doc("2026-12-08T10:00:00+09:00")])
+    db.tables["notification_rules"].append(rule("catalyst_tob", enabled=False))
+    catalyst.run(db, DATE, "")
+    assert db.tables["notifications"] == []

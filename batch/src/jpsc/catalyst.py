@@ -86,6 +86,51 @@ def activist_notifications(
     return out
 
 
+TOB_DOC_TITLES = {
+    "240": "{filer}が公開買付届出書を提出",
+    "290": "意見表明報告書を提出",
+}
+
+
+def tob_notifications(
+    supabase: Any, plans: list[dict[str, Any]], date: str
+) -> list[dict[str, Any]]:
+    """対象日の 4 日前（日本時間）から対象日までに提出された、公開買付届出書（240）と意見表明報告書（290）。"""
+    day = dt.date.fromisoformat(date)
+    start = dt.datetime.combine(day - dt.timedelta(days=ACTIVIST_DAYS), dt.time(), JST)
+    end = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), JST)
+    names = {p["code"]: p["name"] for p in plans}
+    if not names:
+        return []
+    rows = (
+        supabase.table("edinet_documents")
+        .select("*")
+        .in_("code", list(names))
+        .in_("doc_type_code", list(TOB_DOC_TITLES))
+        .gte("submitted_at", start.isoformat())
+        .lt("submitted_at", end.isoformat())
+        .order("submitted_at")
+        .execute()
+        .data
+        or []
+    )
+    out = []
+    for r in rows:
+        text = TOB_DOC_TITLES[r["doc_type_code"]].format(filer=r.get("filer_name") or "提出者不明")
+        out.append(
+            {
+                "type": "catalyst_tob",
+                "priority": "high",
+                "code": r["code"],
+                "title": f"{names[r['code']]}: {text}",
+                "body": None,
+                "dedupe_key": f"catalyst_tob:{r['doc_id']}",
+                "detail": {"doc_id": r["doc_id"], "doc_type_code": r["doc_type_code"]},
+            }
+        )
+    return out
+
+
 def _level_rows(supabase: Any, code: str) -> Any:
     return supabase.table("metrics_edinet_daily").select("kiyohara_level").eq("code", code)
 
@@ -151,7 +196,8 @@ def run(supabase: Any, date: str, service_account_json: str) -> int:
     rules = load_rules(supabase, user_id)
     items = apply_rules(
         activist_notifications(supabase, plans, date)
-        + kiyohara_notifications(supabase, plans, date),
+        + kiyohara_notifications(supabase, plans, date)
+        + tob_notifications(supabase, plans, date),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)
