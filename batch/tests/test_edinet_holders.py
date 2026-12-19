@@ -3,8 +3,11 @@ from jpsc.edinet_holders import (
     HOLDER_RATIO,
     HOLDER_SHARES,
     OFFICER_NAME,
+    OFFICER_NAME_PROPOSAL,
     OFFICER_SHARES,
+    OFFICER_SHARES_PROPOSAL,
     OFFICER_TITLE,
+    OFFICER_TITLE_PROPOSAL,
     parse_holders,
 )
 
@@ -86,14 +89,62 @@ def test_officer_not_in_holders():
     assert last.officer_title == "取締役"
 
 
-def test_officer_without_shares_is_skipped():
-    """役員の株式数が無い（空か 0）ときは行にしない"""
-    rows = HOLDERS + officer(2, "佐藤 花子", "取締役", "") + officer(3, "鈴木 一郎", "監査役", "0")
+def test_officer_row_with_ordinary_shares_element():
+    """役員「山田太郎」の持株数が 120000 のとき、is_officer が true で shares と役職が返る"""
+    result = parse_holders(officer(1, "山田太郎", "代表取締役社長", "120000"))
+    assert len(result) == 1
+    assert result[0].is_officer is True
+    assert result[0].shares == 120_000
+    assert result[0].officer_title == "代表取締役社長"
+
+
+def test_officer_also_top_holder_is_one_row():
+    """役員が大株主 1 位にもいる（空白の違いだけ）とき、行は 1 件で rank 1・is_officer true"""
+    rows = holder(1, "山田 太郎", "3000000", "0.253") + officer(1, "山田太郎", "取締役", "3000000")
     result = parse_holders(rows)
-    assert [r.holder_name for r in result] == [
-        "山田 太郎",
-        "日本マスタートラスト信託銀行株式会社（信託口）",
+    assert len(result) == 1
+    assert result[0].rank == 1
+    assert result[0].is_officer is True
+
+
+def proposal_officer(n, name, title, shares):
+    ctx = f"FilingDateInstant_ProposalRow{n}Member"
+    return [
+        row(OFFICER_NAME_PROPOSAL, ctx, name),
+        row(OFFICER_TITLE_PROPOSAL, ctx, title),
+        row(OFFICER_SHARES_PROPOSAL, ctx, shares),
     ]
+
+
+def test_officer_only_in_proposal_elements():
+    """役員が Proposal の要素にだけ載っていても、役員の行が返る"""
+    result = parse_holders(proposal_officer(1, "佐藤 花子", "取締役", "50,000"))
+    assert len(result) == 1
+    assert result[0].is_officer is True
+    assert result[0].shares == 50_000
+    assert result[0].officer_title == "取締役"
+
+
+def test_officer_in_both_is_one_row():
+    """同じ役員が通常と Proposal の両方にあるとき、役員の行は 1 件"""
+    rows = officer(1, "佐藤 花子", "取締役", "50000") + proposal_officer(
+        1, "佐藤　花子", "取締役", "50000"
+    )
+    result = parse_holders(rows)
+    assert len(result) == 1
+    assert result[0].shares == 50_000
+
+
+def test_officer_without_shares_element_has_null_shares():
+    """持株数の要素が無い役員は、shares が null の行になる（例外にならない）"""
+    rows = [
+        row(OFFICER_NAME, "FilingDateInstant_Row1Member", "佐藤 花子"),
+        row(OFFICER_TITLE, "FilingDateInstant_Row1Member", "取締役"),
+    ]
+    result = parse_holders(rows)
+    assert len(result) == 1
+    assert result[0].shares is None
+    assert result[0].is_officer is True
 
 
 def test_empty_rows():
