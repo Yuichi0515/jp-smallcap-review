@@ -4,6 +4,7 @@ import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
 import { computeChartGeometry } from "@/lib/stocks/chart";
 import { loadEdinetMetrics } from "@/lib/stocks/edinet";
+import { loadLargeHoldings, loadShareholders } from "@/lib/stocks/holders";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
 import { createClient } from "@/lib/supabase/server";
 import { AnalysisReports } from "./reports";
@@ -26,10 +27,12 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
   const supabase = await createClient();
   const d = await loadStockDetail(supabase, decodeURIComponent(code));
   if (!d) notFound();
-  const [reports, hypotheses, edinet] = await Promise.all([
+  const [reports, hypotheses, edinet, holders, holdings] = await Promise.all([
     loadReports(supabase, d.code),
     loadHypothesisOptions(supabase, d.code),
     loadEdinetMetrics(supabase, d.code),
+    loadShareholders(supabase, d.code),
+    loadLargeHoldings(supabase, d.code),
   ]);
   const m = d.metrics;
   const chart = computeChartGeometry(d.prices, W, H);
@@ -114,6 +117,64 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
             </small>
           </dd>
         </dl>
+      )}
+
+      <h2>大株主{holders ? `（${holders.asOf} 時点）` : ""}</h2>
+      {!holders ? (
+        <p>まだ大株主のデータがありません</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>順位</th>
+              <th>名前</th>
+              <th>持株数</th>
+              <th>割合</th>
+              <th>役員</th>
+            </tr>
+          </thead>
+          <tbody>
+            {holders.rows.map((h) => (
+              <tr key={`${h.rank}-${h.name}`}>
+                <td>{h.rank}</td>
+                <td>{h.name}</td>
+                <td>{h.shares}</td>
+                <td>{h.ratio}</td>
+                <td>{h.isOfficer ? `役員${h.officerTitle ? `（${h.officerTitle}）` : ""}` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2>大量保有報告</h2>
+      {holdings.length === 0 ? (
+        <p>大量保有報告はありません</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>提出日</th>
+              <th>提出者</th>
+              <th>割合</th>
+              <th>前回の割合</th>
+              <th>保有目的</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {holdings.map((h) => (
+              <tr key={h.docId}>
+                <td>{h.filedDate}</td>
+                <td>{h.filerName}</td>
+                <td>{h.ratio}</td>
+                <td>{h.ratioPrev}</td>
+                <td>{h.purpose}</td>
+                <td>{h.isActivist ? "アクティビスト" : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
 
       <h2>株価の推移（直近 {d.prices.length} 営業日の終値）</h2>
