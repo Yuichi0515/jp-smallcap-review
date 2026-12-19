@@ -18,7 +18,13 @@ HOLDER_RANK_PATTERN = re.compile(r"No(\d+)MajorShareholdersMember")
 # 役員の状況
 OFFICER_NAME = "jpcrp_cor:NameInformationAboutDirectorsAndCorporateAuditors"
 OFFICER_TITLE = "jpcrp_cor:TitleInformationAboutDirectorsAndCorporateAuditors"
-OFFICER_SHARES = "jpcrp_cor:NumberOfSharesHeldOwnedByDirectorsAndCorporateAuditors"
+OFFICER_SHARES = (
+    "jpcrp_cor:NumberOfSharesHeldOrdinarySharesInformationAboutDirectorsAndCorporateAuditors"
+)
+# 定時株主総会の議案として載る役員（末尾が Proposal）
+OFFICER_NAME_PROPOSAL = OFFICER_NAME + "Proposal"
+OFFICER_TITLE_PROPOSAL = OFFICER_TITLE + "Proposal"
+OFFICER_SHARES_PROPOSAL = OFFICER_SHARES + "Proposal"
 
 _SPACES = re.compile(r"[\s　]+")
 
@@ -81,22 +87,31 @@ def parse_holders(rows: list[dict[str, str]]) -> list[HolderRow]:
     """read_csv_zip の結果から、大株主と役員を組にして、名前を照合した行の一覧を返す。
 
     大株主は順位の昇順。大株主と名前が一致した役員は、その行に is_officer と役職名を入れる。
-    大株主に入っていない役員は、株式数が正のときだけ rank なし・割合なしの行にする。
+    大株主に入っていない役員は、rank なし・割合なしの行にする（株式数が無ければ null、0 以下なら行にしない）。
     """
     holder_groups = _group(
         rows, {HOLDER_NAME: "name", HOLDER_SHARES: "shares", HOLDER_RATIO: "ratio"}
     )
-    officer_groups = _group(
-        rows, {OFFICER_NAME: "name", OFFICER_TITLE: "title", OFFICER_SHARES: "shares"}
-    )
-
     officers: dict[str, tuple[str, str | None, float | None]] = {}
-    for g in officer_groups.values():
-        if "name" not in g:
-            continue
-        officers.setdefault(
-            normalize_name(g["name"]), (g["name"], g.get("title"), _to_number(g.get("shares")))
-        )
+    # 通常の要素を先に読み、Proposal の要素は足りない項目だけを補う（同じ名前は 1 人）
+    for elements in (
+        {OFFICER_NAME: "name", OFFICER_TITLE: "title", OFFICER_SHARES: "shares"},
+        {
+            OFFICER_NAME_PROPOSAL: "name",
+            OFFICER_TITLE_PROPOSAL: "title",
+            OFFICER_SHARES_PROPOSAL: "shares",
+        },
+    ):
+        for g in _group(rows, elements).values():
+            if "name" not in g:
+                continue
+            key = normalize_name(g["name"])
+            name, title, shares = officers.get(key, (g["name"], None, None))
+            officers[key] = (
+                name,
+                title if title is not None else g.get("title"),
+                shares if shares is not None else _to_number(g.get("shares")),
+            )
 
     holders: list[tuple[int, dict[str, str]]] = []
     for context_id, g in holder_groups.items():
@@ -130,7 +145,7 @@ def parse_holders(rows: list[dict[str, str]]) -> list[HolderRow]:
     for key, (name, title, shares) in officers.items():
         if key in matched or key in seen_names:
             continue
-        if not shares or shares <= 0:
+        if shares is not None and shares <= 0:
             continue
         result.append(HolderRow(None, name, shares, None, True, title))
     return result
