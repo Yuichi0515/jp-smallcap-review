@@ -34,4 +34,26 @@ class HoldingsViewModelTest {
         assertEquals("保有を読めませんでした", s.error)
         assertFalse(s.loading)
     }
+
+    @Test
+    fun `EDINET の指標と大量保有の取得に失敗しても保有は表示され、エラーにならない`() {
+        val plans = "[{\"code\":\"1111\",\"status\":\"holding\",\"entry_price\":1000,\"stop_loss_pct\":20," +
+            "\"target_price\":null,\"stocks\":{\"name\":\"名\"},\"hypotheses\":null}]"
+        val api =
+            object : HoldingsApi {
+                override fun fetchPlans(): String = plans
+
+                override fun fetchPrices(codes: List<String>): String = "[{\"code\":\"1111\",\"close\":1100}]"
+
+                override fun fetchEdinetMetrics(codes: List<String>): String = throw IllegalStateException("HTTP 500")
+
+                override fun fetchActivistHoldings(codes: List<String>): String = throw IllegalStateException("HTTP 500")
+            }
+        val s = waitDone(HoldingsViewModel(api))
+        assertNull(s.error)
+        val row = s.data!!.holding[0]
+        assertEquals(1100.0, row.close!!, 1e-9)
+        assertNull(row.ncRatio)
+        assertFalse(row.activist)
+    }
 }

@@ -15,6 +15,16 @@ data class HoldingsState(
     val data: HoldingsData? = null,
 )
 
+/** 取得に失敗したら空の配列にする（キャンセルは通す） */
+private inline fun optional(block: () -> String): String =
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "[]"
+    }
+
 class HoldingsViewModel(private val api: HoldingsApi) : ViewModel() {
     private val _state = MutableStateFlow(HoldingsState())
     val state: StateFlow<HoldingsState> = _state
@@ -32,7 +42,11 @@ class HoldingsViewModel(private val api: HoldingsApi) : ViewModel() {
                         withContext(Dispatchers.IO) {
                             val plans = api.fetchPlans()
                             val codes = planCodes(plans)
-                            buildHoldings(plans, if (codes.isEmpty()) "[]" else api.fetchPrices(codes))
+                            val prices = if (codes.isEmpty()) "[]" else api.fetchPrices(codes)
+                            // EDINET の指標と大量保有は補助の情報。失敗しても保有画面は出す
+                            val edinet = if (codes.isEmpty()) "[]" else optional { api.fetchEdinetMetrics(codes) }
+                            val activists = if (codes.isEmpty()) "[]" else optional { api.fetchActivistHoldings(codes) }
+                            buildHoldings(plans, prices, edinet, activists)
                         }
                     HoldingsState(loading = false, data = data)
                 } catch (e: CancellationException) {

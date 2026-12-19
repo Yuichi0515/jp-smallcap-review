@@ -64,6 +64,9 @@ private fun LazyListScope.section(title: String, rows: List<PlanRow>, webUrl: St
             Text("現在値 ${formatYen(r.close)} ・ 損切りライン ${formatYen(r.stop)}")
             Text("損切りまで ${formatPct(r.stopDistance)} ・ 目標まで ${formatPct(r.targetDistance)}")
             Text("仮説 ${r.hypothesis}", style = MaterialTheme.typography.bodySmall)
+            Text("${formatNcRatio(r.ncRatio)} ・ ${formatAdjustedPer(r.adjustedPer)}", style = MaterialTheme.typography.bodySmall)
+            Text(kiyoharaLabel(r.kiyohara), style = MaterialTheme.typography.bodySmall)
+            if (r.activist) Text("アクティビスト", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
         }
         HorizontalDivider()
     }
