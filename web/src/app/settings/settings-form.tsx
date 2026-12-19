@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { RULE_LABELS, RULE_TYPES, type RuleSetting, type RuleType } from "@/lib/settings/defaults";
+import { ALL_RULE_TYPES, RULE_LABELS, type RuleSetting, type RuleType } from "@/lib/settings/defaults";
 import { toPercent } from "@/lib/settings/validate";
 import { saveSettings, type SettingsFormState } from "./actions";
 
@@ -24,7 +24,7 @@ export function SettingsForm({ rules }: { rules: Record<RuleType, RuleSetting> }
           </tr>
         </thead>
         <tbody>
-          {RULE_TYPES.map((t) => (
+          {ALL_RULE_TYPES.map((t) => (
             <tr key={t}>
               <td>{RULE_LABELS[t]}</td>
               <td>

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, RULE_TYPES } from "./defaults";
+import { DEFAULT_RULES, RULE_LABELS, RULE_TYPES } from "./defaults";
 
 const path = fileURLToPath(
   new URL("../../../../batch/tests/expected/m4_notifications.json", import.meta.url),
@@ -19,5 +19,16 @@ describe("DEFAULT_RULES", () => {
       ]),
     );
     expect(actual).toEqual(expected.default_rules);
+  });
+});
+
+describe("カタリストの通知設定", () => {
+  it("設定が無いとき、画面ではオン、優先度は高 / 中で表示される（しきい値は無い）", () => {
+    expect(DEFAULT_RULES.catalyst_activist).toEqual({ enabled: true, priority: "high", params: {} });
+    expect(DEFAULT_RULES.catalyst_kiyohara_realistic).toEqual({ enabled: true, priority: "mid", params: {} });
+  });
+  it("設定画面に出る表示名", () => {
+    expect(RULE_LABELS.catalyst_activist).toBe("アクティビストの大量保有");
+    expect(RULE_LABELS.catalyst_kiyohara_realistic).toBe("清原流（現実的）の判定変化");
   });
 });

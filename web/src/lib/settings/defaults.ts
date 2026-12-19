@@ -8,7 +8,11 @@ export const RULE_TYPES = [
   "volume_surge",
   "review_due",
 ] as const;
-export type RuleType = (typeof RULE_TYPES)[number];
+/** カタリスト通知の種類。`m4_notifications.json` の対象外なので、RULE_TYPES とは分ける。 */
+export const CATALYST_RULE_TYPES = ["catalyst_activist", "catalyst_kiyohara_realistic"] as const;
+/** 設定画面に出す全種類（RULE_TYPES の 6 種類とカタリストの 2 種類）。 */
+export const ALL_RULE_TYPES = [...RULE_TYPES, ...CATALYST_RULE_TYPES] as const;
+export type RuleType = (typeof ALL_RULE_TYPES)[number];
 
 export const RULE_LABELS: Record<RuleType, string> = {
   stop_loss: "損切り接近・割れ",
@@ -17,6 +21,8 @@ export const RULE_LABELS: Record<RuleType, string> = {
   kiyohara_change: "清原流の判定変化",
   volume_surge: "出来高急増",
   review_due: "振り返り期日",
+  catalyst_activist: "アクティビストの大量保有",
+  catalyst_kiyohara_realistic: "清原流（現実的）の判定変化",
 };
 
 export type RuleSetting = {
@@ -37,4 +43,6 @@ export const DEFAULT_RULES: Record<RuleType, RuleSetting> = {
   kiyohara_change: { enabled: true, priority: "mid", params: {} },
   volume_surge: { enabled: true, priority: "mid", params: { ratio: 3.0, days: 20 } },
   review_due: { enabled: true, priority: "low", params: { weekly_weekday: 4, monthly: true } },
+  catalyst_activist: { enabled: true, priority: "high", params: {} },
+  catalyst_kiyohara_realistic: { enabled: true, priority: "mid", params: {} },
 };

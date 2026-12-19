@@ -210,6 +210,46 @@ def test_鍵が空なら保存だけして送信せず終了コード0(capsys):
     assert "送信を飛ばしました" in capsys.readouterr().out
 
 
+def rule(type_, enabled=True, priority="high"):
+    return {"user_id": "u1", "type": type_, "enabled": enabled, "priority": priority, "params": {}}
+
+
+def test_activistの設定がオフなら大量保有報告があっても通知は作られない():
+    """受け入れ条件: catalyst_activist が enabled: false のとき、通知は作られない。"""
+    db = make_db(large=[holding("2026-12-08T10:00:00+09:00")])
+    db.tables["notification_rules"].append(rule("catalyst_activist", enabled=False))
+    catalyst.run(db, DATE, "")
+    assert db.tables["notifications"] == []
+
+
+def test_activistの設定の優先度が通知のpriorityになる():
+    """受け入れ条件: catalyst_activist の priority が mid のとき、通知の priority が mid になる。"""
+    db = make_db(large=[holding("2026-12-08T10:00:00+09:00")])
+    db.tables["notification_rules"].append(rule("catalyst_activist", priority="mid"))
+    catalyst.run(db, DATE, "")
+    assert [n["priority"] for n in db.tables["notifications"]] == ["mid"]
+
+
+def test_清原流の設定がオフなら通知は作られず_オンなら優先度が反映される():
+    """catalyst_kiyohara_realistic も同じく、オフなら作らず、priority を使う。"""
+    db = make_db(metrics=[level(DATE, REALISTIC)])
+    db.tables["notification_rules"].append(rule("catalyst_kiyohara_realistic", enabled=False))
+    catalyst.run(db, DATE, "")
+    assert db.tables["notifications"] == []
+    db = make_db(metrics=[level(DATE, REALISTIC)])
+    db.tables["notification_rules"].append(rule("catalyst_kiyohara_realistic", priority="low"))
+    catalyst.run(db, DATE, "")
+    assert [n["priority"] for n in db.tables["notifications"]] == ["low"]
+
+
+def test_片方の種類の設定はもう片方に影響しない():
+    """activist をオフにしても、清原流の通知は作られる。"""
+    db = make_db(large=[holding("2026-12-08T10:00:00+09:00")], metrics=[level(DATE, REALISTIC)])
+    db.tables["notification_rules"].append(rule("catalyst_activist", enabled=False))
+    catalyst.run(db, DATE, "")
+    assert [n["type"] for n in db.tables["notifications"]] == ["catalyst_kiyohara_realistic"]
+
+
 def test_ほかのテーブルに書き込まない():
     """受け入れ条件: metrics_daily、candidates、notification_rules に書き込まない。"""
     db = make_db(large=[holding("2026-12-08T10:00:00+09:00")], metrics=[level(DATE, REALISTIC)])

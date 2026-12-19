@@ -1,5 +1,5 @@
 import type { Priority } from "@/lib/notifications/store";
-import { RULE_TYPES, type RuleSetting, type RuleType } from "./defaults";
+import { ALL_RULE_TYPES, type RuleSetting, type RuleType } from "./defaults";
 
 export type RawSettings = Record<string, string | undefined>;
 
@@ -47,7 +47,7 @@ export function validateSettings(
 ): SettingsResult {
   const errors: Record<string, string> = {};
   const rules = {} as Record<RuleType, RuleSetting>;
-  for (const type of RULE_TYPES) {
+  for (const type of ALL_RULE_TYPES) {
     const priority = form[type + ".priority"] ?? "";
     if (!PRIORITIES.includes(priority)) errors[type + ".priority"] = "優先度を選んでください";
     rules[type] = {

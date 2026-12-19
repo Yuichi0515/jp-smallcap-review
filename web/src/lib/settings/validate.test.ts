@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, RULE_TYPES } from "./defaults";
+import { ALL_RULE_TYPES, DEFAULT_RULES } from "./defaults";
 import {
   parseRatio,
   parseStopPct,
@@ -43,7 +43,7 @@ describe("parseRatio（出来高の倍率）", () => {
 
 function form(): Record<string, string> {
   const f: Record<string, string> = { "stop_loss.near_stop_pct": "3", "volume_surge.ratio": "3" };
-  for (const t of RULE_TYPES) {
+  for (const t of ALL_RULE_TYPES) {
     f[t + ".enabled"] = "on";
     f[t + ".priority"] = DEFAULT_RULES[t].priority;
   }
