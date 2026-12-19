@@ -25,8 +25,9 @@ def doc(doc_id="S1", doc_type="120", **kwargs):
 
 
 class FakeSupabase:
-    def __init__(self, known=("13010",)):
+    def __init__(self, known=("13010",), edinet_codes=None):
         self.known = list(known)
+        self.edinet_codes = dict(edinet_codes or {})
         self.tables = {"edinet_documents": {}, "edinet_codes": {}}
         self._table = None
         self._op = None
@@ -53,6 +54,9 @@ class FakeSupabase:
     def execute(self):
         if self._op == "select":
             start, end = self._range
+            if self._table == "edinet_codes":
+                rows = [{"edinet_code": k, "code": v} for k, v in self.edinet_codes.items()]
+                return type("R", (), {"data": rows[start : end + 1]})()
             return type("R", (), {"data": [{"code": c} for c in self.known[start : end + 1]]})()
         store = self.tables[self._table]
         for r in self._rows:
@@ -183,3 +187,75 @@ def test_date_and_from_conflict():
     with pytest.raises(SystemExit) as e:
         edinet_docs.main(["--date", "2026-12-15", "--from", "2026-12-12", "--to", "2026-12-14"])
     assert e.value.code == 2
+
+
+def tob(doc_id="T1", doc_type="240", **kwargs):
+    base = {
+        "edinetCode": "E99999",
+        "secCode": None,
+        "docDescription": "公開買付届出書",
+        "subjectEdinetCode": "E00001",
+    }
+    base.update(kwargs)
+    return doc(doc_id, doc_type, **base)
+
+
+def test_tender_offer_types_are_target():
+    """TARGET_DOC_TYPES に 240 と 290 が入り、既存の 6 種類も残る"""
+    assert {"240", "290"} <= edinet_docs.TARGET_DOC_TYPES
+    assert {"120", "130", "160", "170", "350", "360"} <= edinet_docs.TARGET_DOC_TYPES
+
+
+def test_to_row_subject_edinet_code():
+    """subjectEdinetCode が subject_edinet_code に入り、空なら null になる"""
+    assert edinet_docs.to_row(tob(), "2026-12-15", set())["subject_edinet_code"] == "E00001"
+    row = edinet_docs.to_row(tob(subjectEdinetCode=""), "2026-12-15", set())
+    assert row["subject_edinet_code"] is None
+    assert edinet_docs.to_row(doc(), "2026-12-15", set())["subject_edinet_code"] is None
+
+
+def test_240_code_is_subject_company():
+    """240 で subject が E00001 → 12340 で stocks にあるとき、code は 12340（提出者ではない）"""
+    db = FakeSupabase(known=("12340", "13010"), edinet_codes={"E00001": "12340"})
+    db, _ = run([tob(secCode="13010")], db)
+    row = db.tables["edinet_documents"]["T1"]
+    assert row["code"] == "12340"
+    assert row["subject_edinet_code"] == "E00001"
+
+
+def test_240_code_null_when_subject_unknown():
+    """240 で subjectEdinetCode が edinet_codes に無いとき、code は null"""
+    db = FakeSupabase(known=("12340", "13010"), edinet_codes={"E00777": "12340"})
+    db, _ = run([tob(secCode="13010")], db)
+    assert db.tables["edinet_documents"]["T1"]["code"] is None
+
+
+def test_240_code_null_when_not_in_stocks():
+    """240 で対応先の銘柄が stocks に無いとき、code は null"""
+    db = FakeSupabase(known=("13010",), edinet_codes={"E00001": "12340"})
+    db, _ = run([tob()], db)
+    assert db.tables["edinet_documents"]["T1"]["code"] is None
+
+
+def test_290_code_is_sec_code():
+    """290 で secCode が 12340 で stocks にあるとき、code は 12340"""
+    db = FakeSupabase(known=("12340",))
+    db, _ = run([tob("O1", "290", secCode="12340", subjectEdinetCode=None)], db)
+    assert db.tables["edinet_documents"]["O1"]["code"] == "12340"
+
+
+def test_existing_types_code_unchanged_by_subject():
+    """120 と 350 は subjectEdinetCode があっても、これまでどおり secCode で code が決まる"""
+    db = FakeSupabase(known=("13010", "12340"), edinet_codes={"E00001": "12340"})
+    db, _ = run([doc("A", "120", subjectEdinetCode="E00001"), doc("B", "350")], db)
+    docs = db.tables["edinet_documents"]
+    assert docs["A"]["code"] == "13010"
+    assert docs["B"]["code"] == "13010"
+
+
+def test_readers_exclude_tender_offer_types():
+    """有報・大量保有の読み取りの DOC_TYPES に 240 と 290 は入らない"""
+    from jpsc.ingest import edinet_balance, edinet_holders, edinet_large
+
+    for mod in (edinet_balance, edinet_holders, edinet_large):
+        assert not {"240", "290"} & set(mod.DOC_TYPES)
