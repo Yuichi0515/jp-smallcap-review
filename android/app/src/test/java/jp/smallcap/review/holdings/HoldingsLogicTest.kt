@@ -90,4 +90,53 @@ class HoldingsLogicTest {
         assertEquals(HoldingsData(emptyList(), emptyList()), buildHoldings("[]", "[]"))
         assertEquals("保有と監視中の銘柄はありません", HOLDINGS_EMPTY)
     }
+
+    private val onePlan = "[" + plan("1111", "holding", 1000.0, 1300.0, "open") + "]"
+    private val onePrice = "[" + price("1111", 1100.0) + "]"
+
+    private fun edinet(code: String, date: String, nc: String, per: String, k: String) =
+        "{\"code\":\"$code\",\"metric_date\":\"$date\",\"nc_ratio_realistic\":$nc,\"adjusted_per\":$per,\"kiyohara_level\":$k}"
+
+    @Test
+    fun `EDINET の指標は metric_date が最新の行の値を使う`() {
+        val new = edinet("1111", "2026-12-18", "0.5234", "7.456", "\"ultimate_1x\"")
+        val old = edinet("1111", "2026-12-17", "0.1", "5.0", "\"none\"")
+        val r = buildHoldings(onePlan, onePrice, "[$old,$new]").holding[0]
+        assertEquals(0.5234, r.ncRatio!!, 1e-9)
+        assertEquals("ultimate_1x", r.kiyohara)
+        // 並び順が逆でも同じ
+        val r2 = buildHoldings(onePlan, onePrice, "[$new,$old]").holding[0]
+        assertEquals(0.5234, r2.ncRatio!!, 1e-9)
+    }
+
+    @Test
+    fun `実質NC比率と修正PERの表示`() {
+        assertEquals("実質NC比率 52.3%", formatNcRatio(0.5234))
+        assertEquals("修正PER 7.46", formatAdjustedPer(7.456))
+    }
+
+    @Test
+    fun `清原流の表示`() {
+        assertEquals("清原流 現実的な 0.5 倍超え", kiyoharaLabel("realistic_0_5x"))
+        assertEquals("清原流 究極の 1 倍超え", kiyoharaLabel("ultimate_1x"))
+        assertEquals("清原流 該当なし", kiyoharaLabel("none"))
+        assertEquals("清原流 other_x", kiyoharaLabel("other_x"))
+    }
+
+    @Test
+    fun `指標の行が無いとき 3 つの値はすべて「-」`() {
+        val r = buildHoldings(onePlan, onePrice, "[]").holding[0]
+        assertEquals("実質NC比率 -", formatNcRatio(r.ncRatio))
+        assertEquals("修正PER -", formatAdjustedPer(r.adjustedPer))
+        assertEquals("清原流 -", kiyoharaLabel(r.kiyohara))
+    }
+
+    @Test
+    fun `is_activist=true の行がある銘柄にだけアクティビストの印が付く`() {
+        val plans = "[" + plan("1111", "holding", 1000.0, null, null) + "," + plan("2222", "planned", 500.0, null, null) + "]"
+        val act = "[{\"code\":\"1111\",\"is_activist\":true},{\"code\":\"1111\",\"is_activist\":true}]"
+        val d = buildHoldings(plans, "[]", "[]", act)
+        assertTrue(d.holding[0].activist)
+        assertFalse(d.watching[0].activist)
+    }
 }

@@ -8,6 +8,12 @@ import java.net.URLEncoder
 interface HoldingsApi {
     fun fetchPlans(): String
     fun fetchPrices(codes: List<String>): String
+
+    /** metrics_edinet_daily（銘柄コードの一覧で、metric_date の降順） */
+    fun fetchEdinetMetrics(codes: List<String>): String = "[]"
+
+    /** large_holdings のうち is_activist=true の行 */
+    fun fetchActivistHoldings(codes: List<String>): String = "[]"
 }
 
 /** Supabase の REST で読む。行の絞り込みは RLS が行うので、ログイン中のトークンを付ける */
@@ -40,5 +46,16 @@ class SupabaseHoldingsApi(
     override fun fetchPrices(codes: List<String>): String {
         val list = URLEncoder.encode(codes.joinToString(",", "(", ")"), "UTF-8")
         return get("daily_prices?select=code,close&code=in.$list&order=trade_date.desc&limit=${codes.size * 5}")
+    }
+
+    override fun fetchEdinetMetrics(codes: List<String>): String {
+        val list = URLEncoder.encode(codes.joinToString(",", "(", ")"), "UTF-8")
+        val select = "code,metric_date,nc_ratio_realistic,adjusted_per,kiyohara_level"
+        return get("metrics_edinet_daily?select=" + URLEncoder.encode(select, "UTF-8") + "&code=in.$list&order=metric_date.desc")
+    }
+
+    override fun fetchActivistHoldings(codes: List<String>): String {
+        val list = URLEncoder.encode(codes.joinToString(",", "(", ")"), "UTF-8")
+        return get("large_holdings?select=code,is_activist&code=in.$list&is_activist=eq.true")
     }
 }

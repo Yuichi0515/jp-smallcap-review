@@ -27,7 +27,16 @@ data class PlanRow(
     val targetDistance: Double?,
     val hypothesis: String,
     val tone: RowTone,
+    /** 実質NC比率（割合）。EDINET の指標が無ければ null */
+    val ncRatio: Double? = null,
+    val adjustedPer: Double? = null,
+    val kiyohara: String? = null,
+    /** large_holdings に is_activist=true の行がある */
+    val activist: Boolean = false,
 )
+
+/** 銘柄ごとの EDINET の指標（最新の日付の行） */
+data class EdinetMetrics(val ncRatio: Double?, val adjustedPer: Double?, val kiyohara: String?)
 
 data class HoldingsData(val holding: List<PlanRow>, val watching: List<PlanRow>)
 
@@ -65,6 +74,40 @@ fun latestCloses(pricesJson: String): Map<String, Double> {
     return m
 }
 
+/** metrics_edinet_daily の行から、銘柄ごとに metric_date が最も新しい行の値を取る（並び順には頼らない） */
+fun latestEdinetMetrics(json: String): Map<String, EdinetMetrics> {
+    val newest = mutableMapOf<String, Pair<String, JsonObject>>()
+    for (o in rows(json)) {
+        val code = o.str("code") ?: continue
+        val date = o.str("metric_date") ?: ""
+        val cur = newest[code]
+        if (cur == null || date > cur.first) newest[code] = date to o
+    }
+    return newest.mapValues { (_, v) ->
+        EdinetMetrics(v.second.num("nc_ratio_realistic"), v.second.num("adjusted_per"), v.second.str("kiyohara_level"))
+    }
+}
+
+/** large_holdings（is_activist=true で絞ったもの）から、アクティビストが入っている銘柄コードを取る */
+fun activistCodes(json: String): Set<String> =
+    rows(json).filter { (it["is_activist"] as? JsonPrimitive)?.content == "true" }.mapNotNull { it.str("code") }.toSet()
+
+fun formatNcRatio(v: Double?): String = "実質NC比率 " + formatPct(v)
+
+fun formatAdjustedPer(v: Double?): String =
+    "修正PER " + (if (v == null) NO_VALUE else String.format(java.util.Locale.US, "%.2f", v))
+
+/** 清原流の水準の表示。知らない文字列はそのまま、無ければ「-」 */
+fun kiyoharaLabel(level: String?): String =
+    "清原流 " +
+        when (level) {
+            null -> NO_VALUE
+            "realistic_0_5x" -> "現実的な 0.5 倍超え"
+            "ultimate_1x" -> "究極の 1 倍超え"
+            "none" -> "該当なし"
+            else -> level
+        }
+
 /** plans の JSON から銘柄コードを重複なしで取り出す */
 fun planCodes(plansJson: String): List<String> = rows(plansJson).mapNotNull { it.str("code") }.distinct()
 
@@ -72,8 +115,15 @@ fun planCodes(plansJson: String): List<String> = rows(plansJson).mapNotNull { it
  * plans（stocks と hypotheses を埋め込んだもの）と終値から、保有と監視の行を作る。
  * 距離は SummaryCalc の calcDistance、損切りラインは stopPrice（エントリー価格 × (1 − 損切り率)）を使う
  */
-fun buildHoldings(plansJson: String, pricesJson: String): HoldingsData {
+fun buildHoldings(
+    plansJson: String,
+    pricesJson: String,
+    edinetJson: String = "[]",
+    activistJson: String = "[]",
+): HoldingsData {
     val closes = latestCloses(pricesJson)
+    val edinet = latestEdinetMetrics(edinetJson)
+    val activists = activistCodes(activistJson)
     val all = rows(plansJson).mapNotNull { o ->
             val code = o.str("code") ?: return@mapNotNull null
             val status = o.str("status")
@@ -96,6 +146,10 @@ fun buildHoldings(plansJson: String, pricesJson: String): HoldingsData {
                 targetDistance = d?.targetDistance,
                 hypothesis = hypothesisLabel(o.embedded("hypotheses")?.str("status")),
                 tone = tone,
+                ncRatio = edinet[code]?.ncRatio,
+                adjustedPer = edinet[code]?.adjustedPer,
+                kiyohara = edinet[code]?.kiyohara,
+                activist = code in activists,
             )
         }
     return HoldingsData(all.filter { it.holding }, all.filterNot { it.holding })
