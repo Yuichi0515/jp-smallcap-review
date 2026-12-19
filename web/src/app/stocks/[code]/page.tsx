@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
 import { computeChartGeometry } from "@/lib/stocks/chart";
+import { loadEdinetMetrics } from "@/lib/stocks/edinet";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
 import { createClient } from "@/lib/supabase/server";
 import { AnalysisReports } from "./reports";
@@ -25,9 +26,10 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
   const supabase = await createClient();
   const d = await loadStockDetail(supabase, decodeURIComponent(code));
   if (!d) notFound();
-  const [reports, hypotheses] = await Promise.all([
+  const [reports, hypotheses, edinet] = await Promise.all([
     loadReports(supabase, d.code),
     loadHypothesisOptions(supabase, d.code),
+    loadEdinetMetrics(supabase, d.code),
   ]);
   const m = d.metrics;
   const chart = computeChartGeometry(d.prices, W, H);
@@ -84,6 +86,34 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
             <dd>{m.flags.length > 0 ? m.flags.join("、") : "なし"}</dd>
           </dl>
         </>
+      )}
+
+      <h2>EDINET の指標{edinet ? `（${edinet.metricDate}）` : ""}</h2>
+      {!edinet ? (
+        <p>まだ EDINET の指標がありません</p>
+      ) : (
+        <dl>
+          <dt>現実的なネットキャッシュ</dt>
+          <dd>{edinet.ncRealistic}</dd>
+          <dt>現実的なネットキャッシュ比率</dt>
+          <dd>{edinet.ncRatioRealistic}</dd>
+          <dt>修正 PER</dt>
+          <dd>{edinet.adjustedPer}</dd>
+          <dt>清原流の判定</dt>
+          <dd>{edinet.kiyoharaLevel}</dd>
+          <dt>棚卸資産の比率</dt>
+          <dd>{edinet.inventoryRatio}</dd>
+          <dt>オーナー経営の度合い</dt>
+          <dd>{edinet.ownerRatio}</dd>
+          <dt>注意の印</dt>
+          <dd>{edinet.flags.length > 0 ? edinet.flags.join("、") : "なし"}</dd>
+          <dt>計算に使った書類</dt>
+          <dd>
+            <small>
+              {edinet.balanceDocId} / {edinet.holdersDocId}
+            </small>
+          </dd>
+        </dl>
       )}
 
       <h2>株価の推移（直近 {d.prices.length} 営業日の終値）</h2>
