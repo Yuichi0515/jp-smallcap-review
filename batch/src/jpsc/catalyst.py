@@ -1,7 +1,7 @@
 """カタリスト検知の通知。監視・保有の銘柄に、アクティビストの大量保有報告や清原流の判定変化があれば通知する。
 
 日次処理とは別のコマンド（python -m jpsc.catalyst --date YYYY-MM-DD）。EDINET の取り込みのあとに動かす。
-notification_rules にはまだこの種類が無いため、設定が無くても有効として扱う。
+notification_rules の設定（オン・オフと優先度）を反映する。設定が無い種類は有効として扱う。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
 from jpsc.notify import send
-from jpsc.notify.run import load_plans, save_notifications
+from jpsc.notify.run import load_plans, load_rules, save_notifications
 from jpsc.screening.run import UserResolveError, resolve_user_id
 
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -121,6 +121,25 @@ def kiyohara_notifications(
     return out
 
 
+def apply_rules(
+    items: list[dict[str, Any]], rules: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """ユーザーの通知設定を反映する。enabled が false の種類は外し、優先度は設定の priority にする。
+
+    設定の行が無い種類は、いまと同じ（オン、優先度は items の既定）。
+    """
+    out = []
+    for item in items:
+        rule = rules.get(item["type"])
+        if rule is None:
+            out.append(item)
+            continue
+        if not rule.get("enabled", True):
+            continue
+        out.append({**item, "priority": rule.get("priority") or item["priority"]})
+    return out
+
+
 def run(supabase: Any, date: str, service_account_json: str) -> int:
     """通知を判定して保存し、その日の未送信の通知を送る。終了コードを返す。"""
     try:
@@ -129,8 +148,11 @@ def run(supabase: Any, date: str, service_account_json: str) -> int:
         print(str(e), file=sys.stderr)
         return 1
     plans = load_plans(supabase, user_id, date)
-    items = activist_notifications(supabase, plans, date) + kiyohara_notifications(
-        supabase, plans, date
+    rules = load_rules(supabase, user_id)
+    items = apply_rules(
+        activist_notifications(supabase, plans, date)
+        + kiyohara_notifications(supabase, plans, date),
+        rules,
     )
     created = save_notifications(supabase, user_id, date, items)
     print(f"通知を {created} 件作りました")

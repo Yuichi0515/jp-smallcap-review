@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DEFAULT_RULES, RULE_TYPES, type RuleSetting, type RuleType } from "./defaults";
+import { ALL_RULE_TYPES, DEFAULT_RULES, type RuleSetting, type RuleType } from "./defaults";
 
 type Raw = {
   type: string;
@@ -16,7 +16,7 @@ export async function loadRules(supabase: SupabaseClient): Promise<Record<RuleTy
   if (res.error) throw new Error(`通知の設定を読めませんでした: ${res.error.message}`);
   const rows = new Map(((res.data ?? []) as unknown as Raw[]).map((r) => [r.type, r]));
   const out = {} as Record<RuleType, RuleSetting>;
-  for (const type of RULE_TYPES) {
+  for (const type of ALL_RULE_TYPES) {
     const d = DEFAULT_RULES[type];
     const r = rows.get(type);
     out[type] = r
@@ -26,14 +26,14 @@ export async function loadRules(supabase: SupabaseClient): Promise<Record<RuleTy
   return out;
 }
 
-/** 6 種類すべてを (user_id, type) で upsert し、updated_at を更新する。 */
+/** 8 種類すべてを (user_id, type) で upsert し、updated_at を更新する。 */
 export async function saveRules(
   supabase: SupabaseClient,
   userId: string,
   rules: Record<RuleType, RuleSetting>,
   now: Date = new Date(),
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const rows = RULE_TYPES.map((type) => ({
+  const rows = ALL_RULE_TYPES.map((type) => ({
     user_id: userId,
     type,
     enabled: rules[type].enabled,
