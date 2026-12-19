@@ -30,5 +30,7 @@ describe("カタリストの通知設定", () => {
   it("設定画面に出る表示名", () => {
     expect(RULE_LABELS.catalyst_activist).toBe("アクティビストの大量保有");
     expect(RULE_LABELS.catalyst_kiyohara_realistic).toBe("清原流（現実的）の判定変化");
+    expect(RULE_LABELS.catalyst_tob).toBe("TOB・MBO");
+    expect(DEFAULT_RULES.catalyst_tob).toEqual({ enabled: true, priority: "high", params: {} });
   });
 });
