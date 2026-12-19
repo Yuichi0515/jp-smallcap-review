@@ -14,8 +14,12 @@ from jpsc.ingest.prices import known_codes
 CHUNK_SIZE = 500
 # 失敗ログに入れるエラー本文の最大文字数
 MAX_ERROR_CHARS = 500
-# 保存する書類種別: 有報、訂正有報、半期報告書、訂正半期報告書、大量保有報告書、変更報告書
-TARGET_DOC_TYPES = {"120", "130", "160", "170", "350", "360"}
+# 保存する書類種別: 有報、訂正有報、半期報告書、訂正半期報告書、大量保有報告書、変更報告書、
+# 公開買付届出書（240）、意見表明報告書（290）
+TARGET_DOC_TYPES = {"120", "130", "160", "170", "350", "360", "240", "290"}
+# 提出者ではなく、公開買付けの対象会社（subjectEdinetCode）の銘柄を code に入れる書類種別
+TENDER_OFFER_DOC_TYPE = "240"
+PAGE_SIZE = 1000
 JST = dt.timezone(dt.timedelta(hours=9))
 
 
@@ -31,16 +35,38 @@ def _submitted_at(value: Any) -> str | None:
     return dt.datetime.fromisoformat(text).replace(tzinfo=JST).isoformat()
 
 
-def to_row(item: dict[str, Any], file_date: str, known: set[str]) -> dict[str, Any]:
-    """processed_at と process_error は入れない（upsert で上書きしないため）。"""
+def _resolve_code(
+    item: dict[str, Any],
+    sec_code: str | None,
+    known: set[str],
+    edinet_map: dict[str, str] | None,
+) -> str | None:
+    if item.get("docTypeCode") == TENDER_OFFER_DOC_TYPE:
+        subject = _text(item.get("subjectEdinetCode"))
+        mapped = (edinet_map or {}).get(subject) if subject else None
+        return mapped if mapped in known else None
+    return sec_code if sec_code in known else None
+
+
+def to_row(
+    item: dict[str, Any],
+    file_date: str,
+    known: set[str],
+    edinet_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """processed_at と process_error は入れない（upsert で上書きしないため）。
+
+    edinet_map は EDINET コード → 銘柄コード。公開買付届出書（240）の対象会社を引くのに使う。
+    """
     sec_code = _text(item.get("secCode"))
     csv_flag = _text(item.get("csvFlag"))
     return {
         "doc_id": item["docID"],
         "edinet_code": _text(item.get("edinetCode")),
         "sec_code": sec_code,
-        "code": sec_code if sec_code in known else None,
+        "code": _resolve_code(item, sec_code, known, edinet_map),
         "issuer_edinet_code": _text(item.get("issuerEdinetCode")),
+        "subject_edinet_code": _text(item.get("subjectEdinetCode")),
         "doc_type_code": item["docTypeCode"],
         "filer_name": _text(item.get("filerName")),
         "period_start": _text(item.get("periodStart")),
@@ -58,6 +84,24 @@ def _chunked_upsert(supabase: Any, table: str, rows: list[dict[str, Any]], key: 
         supabase.table(table).upsert(rows[i : i + CHUNK_SIZE], on_conflict=key).execute()
 
 
+def _edinet_map(supabase: Any) -> dict[str, str]:
+    """edinet_codes（EDINET コード → 銘柄コード）を 1,000 件ずつ全件読む。"""
+    result: dict[str, str] = {}
+    start = 0
+    while True:
+        res = (
+            supabase.table("edinet_codes")
+            .select("edinet_code,code")
+            .range(start, start + PAGE_SIZE - 1)
+            .execute()
+        )
+        data = res.data or []
+        result.update({r["edinet_code"]: r["code"] for r in data})
+        if len(data) < PAGE_SIZE:
+            return result
+        start += PAGE_SIZE
+
+
 def ingest_day(
     client: EdinetClient, supabase: Any, date: str, known: set[str] | None = None
 ) -> int:
@@ -69,7 +113,13 @@ def ingest_day(
         for i in items
         if i.get("docTypeCode") in TARGET_DOC_TYPES and str(i.get("withdrawalStatus")) == "0"
     ]
-    docs = {r["doc_id"]: r for r in (to_row(i, date, stock_codes) for i in targets)}
+    # 公開買付届出書があるときだけ、対象会社を引くために edinet_codes を読む
+    edinet_map = (
+        _edinet_map(supabase)
+        if any(i.get("docTypeCode") == TENDER_OFFER_DOC_TYPE for i in targets)
+        else None
+    )
+    docs = {r["doc_id"]: r for r in (to_row(i, date, stock_codes, edinet_map) for i in targets)}
     now = dt.datetime.now(dt.UTC).isoformat()
     codes = {
         r["edinet_code"]: {
