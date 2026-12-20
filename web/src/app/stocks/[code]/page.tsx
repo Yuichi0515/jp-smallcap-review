@@ -6,6 +6,7 @@ import { computeChartGeometry } from "@/lib/stocks/chart";
 import { loadEdinetMetrics } from "@/lib/stocks/edinet";
 import { loadLargeHoldings, loadShareholders } from "@/lib/stocks/holders";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
+import { loadTobDocs } from "@/lib/stocks/tob";
 import { createClient } from "@/lib/supabase/server";
 import { AnalysisReports } from "./reports";
 
@@ -27,12 +28,13 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
   const supabase = await createClient();
   const d = await loadStockDetail(supabase, decodeURIComponent(code));
   if (!d) notFound();
-  const [reports, hypotheses, edinet, holders, holdings] = await Promise.all([
+  const [reports, hypotheses, edinet, holders, holdings, tobDocs] = await Promise.all([
     loadReports(supabase, d.code),
     loadHypothesisOptions(supabase, d.code),
     loadEdinetMetrics(supabase, d.code),
     loadShareholders(supabase, d.code),
     loadLargeHoldings(supabase, d.code),
+    loadTobDocs(supabase, d.code),
   ]);
   const m = d.metrics;
   const chart = computeChartGeometry(d.prices, W, H);
@@ -171,6 +173,38 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
                 <td>{h.ratioPrev}</td>
                 <td>{h.purpose}</td>
                 <td>{h.isActivist ? "アクティビスト" : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2>公開買付（TOB）</h2>
+      {tobDocs.length === 0 ? (
+        <p>公開買付の書類はありません</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>提出日</th>
+              <th>書類種別</th>
+              <th>提出者</th>
+              <th>書類の説明</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {tobDocs.map((t) => (
+              <tr key={t.docId}>
+                <td>{t.submittedDate}</td>
+                <td>
+                  <a href={t.url} target="_blank" rel="noopener noreferrer">
+                    {t.docTypeLabel}
+                  </a>
+                </td>
+                <td>{t.filerName}</td>
+                <td>{t.description}</td>
+                <td>{t.withdrawn ? "取下げ" : ""}</td>
               </tr>
             ))}
           </tbody>
