@@ -11,6 +11,8 @@ data class NotificationItem(
     val createdAt: String,
     val readAt: String?,
     val type: String? = null,
+    /** type が hypothesis_break で detail.hypothesis_id があるときの仮説の id */
+    val hypothesisId: String? = null,
 ) {
     val isUnread: Boolean get() = readAt == null
 }
@@ -59,6 +61,9 @@ class NotificationsRepository(
                 "catalyst_activist" -> "アクティビストの大量保有"
                 "catalyst_kiyohara_realistic" -> "清原流（現実的）の判定変化"
                 "catalyst_tob" -> "TOB・MBO"
+                "catalyst_dividend" -> "増配"
+                "earnings_date" -> "決算発表予定"
+                "hypothesis_break" -> "仮説の破棄条件"
                 else -> ""
             }
 

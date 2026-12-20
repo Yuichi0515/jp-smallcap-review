@@ -3,6 +3,7 @@ package jp.smallcap.review.notifications
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import jp.smallcap.review.hypotheses.hypothesisIdForNotification
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,7 +34,7 @@ class SupabaseNotificationsApi(
     }
 
     override fun fetch(limit: Int): List<NotificationItem> {
-        val select = "id,title,body,code,priority,notify_date,created_at,read_at,type"
+        val select = "id,title,body,code,priority,notify_date,created_at,read_at,type,detail"
         val conn = open("notifications?select=$select&order=created_at.desc&limit=$limit", "GET")
         try {
             val arr = JSONArray(read(conn))
@@ -49,6 +50,7 @@ class SupabaseNotificationsApi(
                     createdAt = o.getString("created_at"),
                     readAt = o.str("read_at"),
                     type = o.str("type"),
+                    hypothesisId = hypothesisIdForNotification(o.str("type"), o.optJSONObject("detail")?.toString()),
                 )
             }
         } finally {

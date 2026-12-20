@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import jp.smallcap.review.hypotheses.HypothesisDetailScreen
+import jp.smallcap.review.hypotheses.SupabaseHypothesisApi
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +162,13 @@ fun App(
     val holdingsViewModel = remember {
         HoldingsViewModel(SupabaseHoldingsApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
     }
+    val hypothesisApi = remember {
+        SupabaseHypothesisApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken)
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    // アプリ内で開いている仮説の id（null なら一覧）。戻ると元のタブの一覧に戻る
+    var hypothesisId by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = hypothesisId != null) { hypothesisId = null }
     // 通知をタップして開かれたら「通知」タブを出す
     LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = 0 }
     Scaffold(
@@ -176,11 +185,18 @@ fun App(
             }
         },
     ) { padding ->
+        val openId = hypothesisId
+        if (openId != null) {
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                HypothesisDetailScreen(hypothesisApi, openId, BuildConfig.WEB_URL) { hypothesisId = null }
+            }
+            return@Scaffold
+        }
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (selected) {
                 0 -> {
                     if (banner != null) Text(banner, color = MaterialTheme.colorScheme.error)
-                    NotificationsScreen(repository, BuildConfig.WEB_URL)
+                    NotificationsScreen(repository, BuildConfig.WEB_URL) { hypothesisId = it }
                 }
                 SUMMARY_TAB -> {
                     TextButton(onClick = onSignOut) { Text("ログアウト") }
@@ -189,7 +205,7 @@ fun App(
                         SummaryScreen(summaryState, onRetry = summaryViewModel::load)
                     }
                 }
-                else -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL)
+                else -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
             }
         }
     }

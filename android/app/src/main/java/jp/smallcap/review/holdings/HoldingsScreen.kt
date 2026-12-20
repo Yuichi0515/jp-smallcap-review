@@ -28,7 +28,7 @@ private val RED_BG = Color(0xFFFFE0E0)
 private val GREEN_BG = Color(0xFFE0F5E0)
 
 @Composable
-fun HoldingsScreen(viewModel: HoldingsViewModel, webUrl: String) {
+fun HoldingsScreen(viewModel: HoldingsViewModel, webUrl: String, onOpenHypothesis: (String) -> Unit = {}) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val data = state.data
@@ -40,8 +40,8 @@ fun HoldingsScreen(viewModel: HoldingsViewModel, webUrl: String) {
                 Text(HOLDINGS_EMPTY, modifier = Modifier.padding(16.dp))
             }
             LazyColumn(Modifier.fillMaxSize()) {
-                section("保有", data.holding, webUrl) { open(context, it) }
-                section("監視", data.watching, webUrl) { open(context, it) }
+                section("保有", data.holding, webUrl, onOpenHypothesis) { open(context, it) }
+                section("監視", data.watching, webUrl, onOpenHypothesis) { open(context, it) }
             }
         }
     }
@@ -51,14 +51,21 @@ private fun open(context: Context, url: String) {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 }
 
-private fun LazyListScope.section(title: String, rows: List<PlanRow>, webUrl: String, onOpen: (String) -> Unit) {
+private fun LazyListScope.section(title: String, rows: List<PlanRow>,
+    webUrl: String,
+    onOpenHypothesis: (String) -> Unit,
+    onOpen: (String) -> Unit,
+) {
     item(key = "h-$title") { Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp)) }
     items(rows.size, key = { "$title-${rows[it].code}-$it" }) { i ->
         val r = rows[i]
         val bg = when (r.tone) { RowTone.RED -> RED_BG; RowTone.GREEN -> GREEN_BG; RowTone.NORMAL -> Color.Transparent }
         Column(
             Modifier.fillMaxWidth().background(bg)
-                .clickable { Config.webUrl(webUrl, "/stocks/${r.code}")?.let(onOpen) }.padding(16.dp),
+                .clickable {
+                    val hid = r.hypothesisId
+                    if (hid != null) onOpenHypothesis(hid) else Config.webUrl(webUrl, "/stocks/${r.code}")?.let(onOpen)
+                }.padding(16.dp),
         ) {
             Text("${r.code} ${r.name}", fontWeight = FontWeight.Bold)
             Text("現在値 ${formatYen(r.close)} ・ 損切りライン ${formatYen(r.stop)}")

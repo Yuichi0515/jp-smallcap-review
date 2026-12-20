@@ -33,6 +33,8 @@ data class PlanRow(
     val kiyohara: String? = null,
     /** large_holdings に is_activist=true の行がある */
     val activist: Boolean = false,
+    /** つながっている仮説の id。無ければ null（押すと Web の銘柄ページを開く） */
+    val hypothesisId: String? = null,
 )
 
 /** 銘柄ごとの EDINET の指標（最新の日付の行） */
@@ -150,6 +152,7 @@ fun buildHoldings(
                 adjustedPer = edinet[code]?.adjustedPer,
                 kiyohara = edinet[code]?.kiyohara,
                 activist = code in activists,
+                hypothesisId = o.str("hypothesis_id"),
             )
         }
     return HoldingsData(all.filter { it.holding }, all.filterNot { it.holding })

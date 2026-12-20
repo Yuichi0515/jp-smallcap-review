@@ -39,7 +39,7 @@ class SupabaseHoldingsApi(
     }
 
     override fun fetchPlans(): String {
-        val select = "code,status,entry_price,stop_loss_pct,target_price,stocks(name),hypotheses(status)"
+        val select = "code,status,entry_price,stop_loss_pct,target_price,hypothesis_id,stocks(name),hypotheses(status)"
         return get("plans?select=" + URLEncoder.encode(select, "UTF-8") + "&status=in.(holding,planned)&order=created_at.asc")
     }
 

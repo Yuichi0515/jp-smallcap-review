@@ -36,7 +36,11 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
+fun NotificationsScreen(
+    repository: NotificationsRepository,
+    webUrl: String,
+    onOpenHypothesis: (String) -> Unit = {},
+) {
     var items by remember { mutableStateOf<List<NotificationItem>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -114,6 +118,11 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
                             .fillMaxWidth()
                             .clickable {
                                 write { repository.markRead(items, n.id) }
+                                val hid = n.hypothesisId
+                                if (hid != null) {
+                                    onOpenHypothesis(hid)
+                                    return@clickable
+                                }
                                 val url = n.code?.let { Config.webUrl(webUrl, "/stocks/$it") }
                                 if (url != null) {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
