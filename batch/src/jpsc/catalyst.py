@@ -12,7 +12,9 @@ import os
 import sys
 from typing import Any
 
+from jpsc.earnings_date import earnings_date_notifications
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
+from jpsc.jquants import JQuantsClient, JQuantsConfig, JQuantsConfigError
 from jpsc.notify import send
 from jpsc.notify.run import load_plans, load_rules, save_notifications
 from jpsc.screening.run import UserResolveError, resolve_user_id
@@ -246,7 +248,24 @@ def apply_rules(
     return out
 
 
-def run(supabase: Any, date: str, service_account_json: str) -> int:
+def safe_earnings_notifications(
+    jq: JQuantsClient | None, supabase: Any, plans: list[dict[str, Any]], date: str
+) -> list[dict[str, Any]]:
+    """決算発表予定の通知。キーが無い・J-Quants がエラーのときは理由を 1 行出して空にする。"""
+    try:
+        client = jq or JQuantsClient(JQuantsConfig.from_env())
+        return earnings_date_notifications(client, supabase, plans, date)
+    except JQuantsConfigError as e:
+        print(f"決算発表予定の通知を飛ばします: {e}")
+    except Exception as e:  # noqa: BLE001 - 4xx・5xx などで、ほかの通知を止めない
+        # 例外の文面は鍵を伏せてあるが、念のため種類と文面の先頭だけにする
+        print(f"決算発表予定の通知を飛ばします: {type(e).__name__}: {str(e)[:200]}")
+    return []
+
+
+def run(
+    supabase: Any, date: str, service_account_json: str, jq: JQuantsClient | None = None
+) -> int:
     """通知を判定して保存し、その日の未送信の通知を送る。終了コードを返す。"""
     try:
         user_id = resolve_user_id(supabase)
@@ -259,7 +278,8 @@ def run(supabase: Any, date: str, service_account_json: str) -> int:
         activist_notifications(supabase, plans, date)
         + kiyohara_notifications(supabase, plans, date)
         + tob_notifications(supabase, plans, date)
-        + dividend_notifications(supabase, plans, date),
+        + dividend_notifications(supabase, plans, date)
+        + safe_earnings_notifications(jq, supabase, plans, date),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)
