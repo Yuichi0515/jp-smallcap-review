@@ -33,7 +33,7 @@ class SupabaseNotificationsApi(
     }
 
     override fun fetch(limit: Int): List<NotificationItem> {
-        val select = "id,title,body,code,priority,notify_date,created_at,read_at"
+        val select = "id,title,body,code,priority,notify_date,created_at,read_at,type"
         val conn = open("notifications?select=$select&order=created_at.desc&limit=$limit", "GET")
         try {
             val arr = JSONArray(read(conn))
@@ -48,6 +48,7 @@ class SupabaseNotificationsApi(
                     notifyDate = o.str("notify_date"),
                     createdAt = o.getString("created_at"),
                     readAt = o.str("read_at"),
+                    type = o.str("type"),
                 )
             }
         } finally {

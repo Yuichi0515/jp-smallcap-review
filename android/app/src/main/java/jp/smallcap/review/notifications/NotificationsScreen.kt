@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(NotificationFilter.ALL) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -72,6 +74,7 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
     LaunchedEffect(Unit) { reload() }
 
     val unread = NotificationsRepository.unreadCount(items)
+    val visible = NotificationsRepository.filter(items, filter)
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -82,17 +85,29 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
                 Text("すべて既読にする")
             }
         }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = filter == NotificationFilter.ALL,
+                onClick = { filter = NotificationFilter.ALL },
+                label = { Text("すべて") },
+            )
+            FilterChip(
+                selected = filter == NotificationFilter.CATALYST,
+                onClick = { filter = NotificationFilter.CATALYST },
+                label = { Text("カタリスト") },
+            )
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { reload() } },
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (items.isEmpty() && error == null && loaded) {
-                Text("まだ通知はありません", modifier = Modifier.padding(16.dp))
+            if (visible.isEmpty() && error == null && loaded) {
+                Text(NotificationsRepository.emptyMessage(filter), modifier = Modifier.padding(16.dp))
             }
             LazyColumn(Modifier.fillMaxSize()) {
-                items(items, key = { it.id }) { n ->
+                items(visible, key = { it.id }) { n ->
                     val weight = if (n.isUnread) FontWeight.Bold else FontWeight.Normal
                     Column(
                         Modifier
@@ -109,10 +124,7 @@ fun NotificationsScreen(repository: NotificationsRepository, webUrl: String) {
                         Text(n.title, fontWeight = weight, style = MaterialTheme.typography.titleSmall)
                         n.body?.let { Text(it, fontWeight = weight) }
                         Text(
-                            listOfNotNull(
-                                n.notifyDate,
-                                NotificationsRepository.priorityLabel(n.priority).ifEmpty { null },
-                            ).joinToString(" ・ "),
+                            NotificationsRepository.metaLine(n),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
