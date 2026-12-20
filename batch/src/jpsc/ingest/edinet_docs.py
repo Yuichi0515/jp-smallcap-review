@@ -15,10 +15,11 @@ CHUNK_SIZE = 500
 # 失敗ログに入れるエラー本文の最大文字数
 MAX_ERROR_CHARS = 500
 # 保存する書類種別: 有報、訂正有報、半期報告書、訂正半期報告書、大量保有報告書（変更報告書を含む）、訂正大量保有報告書、
-# 公開買付届出書（240）、意見表明報告書（290）
-TARGET_DOC_TYPES = {"120", "130", "160", "170", "350", "360", "240", "290"}
+# 公開買付届出書（240）、訂正公開買付届出書（250）、公開買付撤回届出書（260）、公開買付報告書（270）、
+# 意見表明報告書（290）
+TARGET_DOC_TYPES = {"120", "130", "160", "170", "350", "360", "240", "250", "260", "270", "290"}
 # 提出者ではなく、公開買付けの対象会社（subjectEdinetCode）の銘柄を code に入れる書類種別
-TENDER_OFFER_DOC_TYPE = "240"
+TENDER_OFFER_DOC_TYPES = {"240", "250", "260", "270"}
 PAGE_SIZE = 1000
 JST = dt.timezone(dt.timedelta(hours=9))
 
@@ -41,7 +42,7 @@ def _resolve_code(
     known: set[str],
     edinet_map: dict[str, str] | None,
 ) -> str | None:
-    if item.get("docTypeCode") == TENDER_OFFER_DOC_TYPE:
+    if item.get("docTypeCode") in TENDER_OFFER_DOC_TYPES:
         subject = _text(item.get("subjectEdinetCode"))
         mapped = (edinet_map or {}).get(subject) if subject else None
         return mapped if mapped in known else None
@@ -56,7 +57,7 @@ def to_row(
 ) -> dict[str, Any]:
     """processed_at と process_error は入れない（upsert で上書きしないため）。
 
-    edinet_map は EDINET コード → 銘柄コード。公開買付届出書（240）の対象会社を引くのに使う。
+    edinet_map は EDINET コード → 銘柄コード。公開買付関連（240・250・260・270）の対象会社を引くのに使う。
     """
     sec_code = _text(item.get("secCode"))
     csv_flag = _text(item.get("csvFlag"))
@@ -113,10 +114,10 @@ def ingest_day(
         for i in items
         if i.get("docTypeCode") in TARGET_DOC_TYPES and str(i.get("withdrawalStatus")) == "0"
     ]
-    # 公開買付届出書があるときだけ、対象会社を引くために edinet_codes を読む
+    # 公開買付関連の書類があるときだけ、対象会社を引くために edinet_codes を読む
     edinet_map = (
         _edinet_map(supabase)
-        if any(i.get("docTypeCode") == TENDER_OFFER_DOC_TYPE for i in targets)
+        if any(i.get("docTypeCode") in TENDER_OFFER_DOC_TYPES for i in targets)
         else None
     )
     docs = {r["doc_id"]: r for r in (to_row(i, date, stock_codes, edinet_map) for i in targets)}

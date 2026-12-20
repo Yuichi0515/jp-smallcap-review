@@ -258,4 +258,39 @@ def test_readers_exclude_tender_offer_types():
     from jpsc.ingest import edinet_balance, edinet_holders, edinet_large
 
     for mod in (edinet_balance, edinet_holders, edinet_large):
-        assert not {"240", "290"} & set(mod.DOC_TYPES)
+        assert not {"240", "250", "260", "270", "290"} & set(mod.DOC_TYPES)
+
+
+def test_withdrawal_250_260_270_target():
+    """TARGET_DOC_TYPES に 250・260・270 が入り、既存の種別も残る"""
+    assert {"250", "260", "270"} <= edinet_docs.TARGET_DOC_TYPES
+    assert {"120", "130", "160", "170", "350", "360", "240", "290"} <= edinet_docs.TARGET_DOC_TYPES
+
+
+def test_260_code_is_subject_company():
+    """260 で subject が E00001 → 13010 で 13010 が既知のとき、code は 13010（提出者は使わない）"""
+    db = FakeSupabase(known=("12340", "13010"), edinet_codes={"E00001": "13010"})
+    db, _ = run([tob("W1", "260", secCode="12340")], db)
+    assert db.tables["edinet_documents"]["W1"]["code"] == "13010"
+
+
+@pytest.mark.parametrize("doc_type", ["250", "270"])
+def test_250_270_code_is_subject_company(doc_type):
+    """250 と 270 のときも、対象会社の銘柄が code に入る"""
+    db = FakeSupabase(known=("12340", "13010"), edinet_codes={"E00001": "13010"})
+    db, _ = run([tob("W1", doc_type, secCode="12340")], db)
+    assert db.tables["edinet_documents"]["W1"]["code"] == "13010"
+
+
+def test_270_code_null_when_subject_empty():
+    """270 で subjectEdinetCode が空のとき、code は null でエラーにならない"""
+    db = FakeSupabase(known=("12340",), edinet_codes={"E00001": "12340"})
+    db, _ = run([tob("W1", "270", secCode="12340", subjectEdinetCode="")], db)
+    assert db.tables["edinet_documents"]["W1"]["code"] is None
+
+
+def test_300_not_ingested():
+    """300 など対象外の書類は取り込まれない"""
+    db = FakeSupabase(known=("12340",))
+    db, _ = run([tob("X1", "300", secCode="12340")], db)
+    assert "X1" not in db.tables["edinet_documents"]
