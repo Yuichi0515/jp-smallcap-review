@@ -3,8 +3,7 @@ package jp.smallcap.review.candidates
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,11 +28,7 @@ class CandidatesViewModel(private val api: CandidatesApi) : ViewModel() {
             val r = withContext(Dispatchers.IO) { loadCandidates(api, strategy) }
             // 読み込み中に戦略を切り替えられていたら、古い結果は捨てる
             if (_state.value.strategy != strategy) return@launch
-            _state.value =
-                r.fold(
-                    { CandidatesState(strategy, loading = false, result = it) },
-                    { CandidatesState(strategy, loading = false, error = CANDIDATES_LOAD_ERROR) },
-                )
+            _state.value = CandidatesState(strategy, false, r.exceptionOrNull()?.let { CANDIDATES_LOAD_ERROR }, r.getOrNull())
         }
     }
 }

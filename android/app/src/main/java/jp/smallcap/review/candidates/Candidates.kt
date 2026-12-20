@@ -1,16 +1,8 @@
 package jp.smallcap.review.candidates
 
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.net.*
 import jp.smallcap.review.holdings.NO_VALUE
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.*
 
 const val CANDIDATES_LOAD_ERROR = "候補を読み込めませんでした"
 const val CANDIDATES_EMPTY = "まだ候補がありません"
@@ -40,9 +32,7 @@ data class CandidatesResult(val runDate: String?, val rows: List<CandidateRow>)
 interface CandidatesApi {
     /** 戦略の最新の run_date を 1 件（降順） */
     fun fetchLatestRunDate(strategy: Strategy): String
-
     fun fetchCandidates(strategy: Strategy, runDate: String): String
-
     fun fetchMetrics(runDate: String, codes: List<String>): String
 }
 
@@ -74,19 +64,14 @@ fun formatReasons(reasons: JsonElement?): String {
         val obj = r as? JsonObject ?: return@mapNotNull null
         val metric = (obj["metric"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
         val points = (obj["points"] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content?.toDoubleOrNull()
-        if (points == null) metric else "$metric（${numberText(points)}点）"
+        // JavaScript の数値の文字列化に合わせる（2.0 → 「2」）
+        if (points == null) metric else "$metric（${if (points % 1.0 == 0.0) points.toLong() else points}点）"
     }.joinToString("、")
 }
-
-/** JavaScript の数値の文字列化に合わせる（2.0 → 「2」） */
-private fun numberText(v: Double): String = if (v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 private fun JsonObject.num(key: String): Double? = str(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }
 private fun rows(json: String): List<JsonObject> = (Json.parseToJsonElement(json) as JsonArray).map { it.jsonObject }
-
-/** 最新の run_date の JSON から日付を取り出す。無ければ null */
-fun parseRunDate(json: String): String? = rows(json).firstOrNull()?.str("run_date")
 
 /** 候補（stocks を埋め込んだもの）と指標の JSON を行にする。順位の昇順で、順位なしは最後 */
 fun buildCandidateRows(candidatesJson: String, metricsJson: String): List<CandidateRow> {
@@ -119,7 +104,7 @@ fun buildCandidateRows(candidatesJson: String, metricsJson: String): List<Candid
 /** 戦略ごとに最新の実行日の候補を読む。失敗は CANDIDATES_LOAD_ERROR */
 fun loadCandidates(api: CandidatesApi, strategy: Strategy): Result<CandidatesResult> =
     try {
-        val runDate = parseRunDate(api.fetchLatestRunDate(strategy))
+        val runDate = rows(api.fetchLatestRunDate(strategy)).firstOrNull()?.str("run_date")
         if (runDate == null) {
             Result.success(CandidatesResult(null, emptyList()))
         } else {
