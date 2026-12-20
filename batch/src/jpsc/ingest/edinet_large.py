@@ -14,7 +14,7 @@ from jpsc.edinet_large import Activist, match_activist, parse_large_holding
 PAGE_SIZE = 1000
 # 失敗ログに入れるエラー本文の最大文字数
 MAX_ERROR_CHARS = 500
-# 大量保有報告書、変更報告書
+# 350: 大量保有報告書（変更報告書もこの種別）、360: 訂正大量保有報告書
 DOC_TYPES = ["350", "360"]
 
 
