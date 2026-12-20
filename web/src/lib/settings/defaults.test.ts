@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, RULE_LABELS, RULE_TYPES } from "./defaults";
+import { CATALYST_RULE_TYPES, DEFAULT_RULES, RULE_LABELS, RULE_TYPES } from "./defaults";
 
 const path = fileURLToPath(
   new URL("../../../../batch/tests/expected/m4_notifications.json", import.meta.url),
@@ -32,5 +32,19 @@ describe("カタリストの通知設定", () => {
     expect(RULE_LABELS.catalyst_kiyohara_realistic).toBe("清原流（現実的）の判定変化");
     expect(RULE_LABELS.catalyst_tob).toBe("TOB・MBO");
     expect(DEFAULT_RULES.catalyst_tob).toEqual({ enabled: true, priority: "high", params: {} });
+  });
+  it("フェーズ2の 3 種類の表示名と初期値（増配・決算発表予定・仮説の破棄条件）", () => {
+    expect(RULE_LABELS.catalyst_dividend).toBe("増配");
+    expect(DEFAULT_RULES.catalyst_dividend).toEqual({ enabled: true, priority: "high", params: {} });
+    expect(RULE_LABELS.earnings_date).toBe("決算発表予定");
+    expect(DEFAULT_RULES.earnings_date).toEqual({ enabled: true, priority: "mid", params: {} });
+    expect(RULE_LABELS.hypothesis_break).toBe("仮説の破棄条件");
+    expect(DEFAULT_RULES.hypothesis_break).toEqual({ enabled: true, priority: "high", params: {} });
+  });
+  it("catalyst_dividend は CATALYST_RULE_TYPES に入り、m4 の対象（RULE_TYPES）には 3 種類とも入らない", () => {
+    expect(CATALYST_RULE_TYPES).toContain("catalyst_dividend");
+    for (const t of ["catalyst_dividend", "earnings_date", "hypothesis_break"]) {
+      expect(RULE_TYPES as readonly string[]).not.toContain(t);
+    }
   });
 });

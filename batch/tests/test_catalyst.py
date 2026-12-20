@@ -331,3 +331,95 @@ def test_TOBの設定がオフなら通知は作られない():
     db.tables["notification_rules"].append(rule("catalyst_tob", enabled=False))
     catalyst.run(db, DATE, "")
     assert db.tables["notifications"] == []
+
+
+DIV_DATE = "2026-12-18"
+
+
+def fs(disclosed, period, forecast=None, nx=None, code="12340"):
+    raw = {"NxFDivAnn": nx} if nx is not None else {}
+    return {
+        "code": code,
+        "disclosed_date": disclosed,
+        "period_type": period,
+        "forecast_dividend_annual": forecast,
+        "raw": raw,
+    }
+
+
+def div_db(rows, rules=None):
+    db = make_db()
+    db.tables["plans"] = [{"user_id": "u1", "code": "12340", "status": "planned"}]
+    db.tables["stocks"] = [{"code": "12340", "name": "テスト"}]
+    db.tables["daily_prices"] = [{"code": "12340", "trade_date": DIV_DATE, "close": 1000.0}]
+    db.tables["financial_statements"] = rows
+    db.tables["notification_rules"] = rules or []
+    return db
+
+
+def div_items(db, date=DIV_DATE):
+    plans = [{"code": "12340", "name": "テスト"}]
+    return catalyst.dividend_notifications(db, plans, date)
+
+
+def test_2Qの増配予想で高優先度の通知が1件作られる():
+    """受け入れ条件: 2Q の予想配当 60 が前回（1Q の 50）より増えると catalyst_dividend / high の通知が 1 件。"""
+    db = div_db([fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", 60)])
+    (n,) = div_items(db)
+    assert (n["type"], n["priority"], n["code"]) == ("catalyst_dividend", "high", "12340")
+    assert n["title"] == "テスト: 増配予想（年 50 円 → 60 円）"
+    assert n["dedupe_key"] == "catalyst_dividend:12340:2026-12-16"
+
+
+def test_FYの行はrawのNxFDivAnnを予想配当として使う():
+    """受け入れ条件: FY の行では raw.NxFDivAnn（来期予想）を使う。"""
+    db = div_db([fs("2026-11-10", "3Q", 60), fs("2026-12-16", "FY", forecast=None, nx="70")])
+    (n,) = div_items(db)
+    assert n["title"] == "テスト: 増配予想（年 60 円 → 70 円）"
+
+
+def test_FYの行ではforecast_dividend_annualを見ない():
+    """FY の当期の予想配当（FDivAnn）は使わず、NxFDivAnn が空なら予想なし。"""
+    db = div_db([fs("2026-11-10", "3Q", 60), fs("2026-12-16", "FY", forecast=99, nx="")])
+    assert div_items(db) == []
+
+
+def test_同じか減配_予想なし_前の開示なしでは通知されない():
+    """受け入れ条件: 同額・減額、どちらかが予想なし、前の開示が無いときは通知なし。"""
+    assert div_items(div_db([fs("2026-11-10", "1Q", 60), fs("2026-12-16", "2Q", 60)])) == []
+    assert div_items(div_db([fs("2026-11-10", "1Q", 60), fs("2026-12-16", "2Q", 50)])) == []
+    assert div_items(div_db([fs("2026-11-10", "1Q", None), fs("2026-12-16", "2Q", 60)])) == []
+    assert div_items(div_db([fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", None)])) == []
+    assert div_items(div_db([fs("2026-12-16", "2Q", 60)])) == []
+
+
+def test_開示日が4日前より前なら通知されない():
+    """受け入れ条件: 2026-12-14 より前の開示では通知しない（12-14 ちょうどは対象）。"""
+    old = [fs("2026-11-10", "1Q", 50)]
+    assert div_items(div_db(old + [fs("2026-12-13", "2Q", 60)])) == []
+    assert len(div_items(div_db(old + [fs("2026-12-14", "2Q", 60)]))) == 1
+
+
+def test_増配が監視していない銘柄では通知されない():
+    """受け入れ条件: plans に無い銘柄は対象外。"""
+    rows = [fs("2026-11-10", "1Q", 50, code="99990"), fs("2026-12-16", "2Q", 60, code="99990")]
+    assert div_items(div_db(rows)) == []
+
+
+def test_増配を2回動かしても通知は1件のまま():
+    """受け入れ条件: dedupe_key は catalyst_dividend:<code>:<開示日>。"""
+    db = div_db([fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", 60)])
+    catalyst.run(db, DIV_DATE, "")
+    catalyst.run(db, DIV_DATE, "")
+    ns = db.tables["notifications"]
+    assert [n["dedupe_key"] for n in ns] == ["catalyst_dividend:12340:2026-12-16"]
+
+
+def test_増配の設定がオフなら通知は作られない():
+    """受け入れ条件: catalyst_dividend が enabled: false のとき、通知は作られない。"""
+    db = div_db(
+        [fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", 60)],
+        rules=[rule("catalyst_dividend", enabled=False)],
+    )
+    catalyst.run(db, DIV_DATE, "")
+    assert db.tables["notifications"] == []
