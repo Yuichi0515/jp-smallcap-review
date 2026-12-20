@@ -35,6 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import jp.smallcap.review.candidates.CandidateDetailScreen
+import jp.smallcap.review.candidates.CandidatesScreen
+import jp.smallcap.review.candidates.CandidatesViewModel
+import jp.smallcap.review.candidates.SupabaseCandidatesApi
 import jp.smallcap.review.holdings.HoldingsScreen
 import jp.smallcap.review.holdings.HoldingsViewModel
 import jp.smallcap.review.holdings.SupabaseHoldingsApi
@@ -49,8 +53,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.jan.supabase.auth.auth
 
-private val TAB_TITLES = listOf("通知", "サマリー", "保有")
+private val TAB_TITLES = listOf("通知", "サマリー", "保有", "候補")
 private const val SUMMARY_TAB = 1
+private const val HOLDINGS_TAB = 2
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -165,10 +170,16 @@ fun App(
     val hypothesisApi = remember {
         SupabaseHypothesisApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken)
     }
+    val candidatesViewModel = remember {
+        CandidatesViewModel(SupabaseCandidatesApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
+    }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     // アプリ内で開いている仮説の id（null なら一覧）。戻ると元のタブの一覧に戻る
     var hypothesisId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = hypothesisId != null) { hypothesisId = null }
+    // アプリ内で開いている候補の銘柄コード（null なら一覧）
+    var candidateCode by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = candidateCode != null && hypothesisId == null) { candidateCode = null }
     // 通知をタップして開かれたら「通知」タブを出す
     LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = 0 }
     Scaffold(
@@ -192,6 +203,15 @@ fun App(
             }
             return@Scaffold
         }
+        val openCode = candidateCode
+        if (openCode != null) {
+            val candidatesState by candidatesViewModel.state.collectAsState()
+            val row = candidatesState.result?.rows?.firstOrNull { it.code == openCode }
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                CandidateDetailScreen(row, BuildConfig.WEB_URL) { candidateCode = null }
+            }
+            return@Scaffold
+        }
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (selected) {
                 0 -> {
@@ -205,7 +225,8 @@ fun App(
                         SummaryScreen(summaryState, onRetry = summaryViewModel::load)
                     }
                 }
-                else -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
+                HOLDINGS_TAB -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
+                else -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
             }
         }
     }
