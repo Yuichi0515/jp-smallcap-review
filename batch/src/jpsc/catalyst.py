@@ -14,6 +14,7 @@ from typing import Any
 
 from jpsc.earnings_date import earnings_date_notifications
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
+from jpsc.hypothesis_break import hypothesis_break_notifications
 from jpsc.jquants import JQuantsClient, JQuantsConfig, JQuantsConfigError
 from jpsc.notify import send
 from jpsc.notify.run import load_plans, load_rules, save_notifications
@@ -279,7 +280,8 @@ def run(
         + kiyohara_notifications(supabase, plans, date)
         + tob_notifications(supabase, plans, date)
         + dividend_notifications(supabase, plans, date)
-        + safe_earnings_notifications(jq, supabase, plans, date),
+        + safe_earnings_notifications(jq, supabase, plans, date)
+        + hypothesis_break_notifications(supabase, user_id, date),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)
