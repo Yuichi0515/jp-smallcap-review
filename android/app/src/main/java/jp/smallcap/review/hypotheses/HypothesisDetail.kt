@@ -40,29 +40,16 @@ data class HypothesisDetail(
 /** 取得だけ。書き込みはしない */
 interface HypothesisApi {
     fun fetchHypothesis(id: String): String
-
     fun fetchPlans(hypothesisId: String): String
 }
 
 /** Web の STATUS_LABELS と同じ表示名。知らない値は「-」 */
 fun hypothesisStatusLabel(status: String?): String =
-    when (status) {
-        "open" -> "検証中"
-        "confirmed" -> "当たり"
-        "rejected" -> "外れ"
-        "closed" -> "終了"
-        else -> NO_VALUE
-    }
+    mapOf("open" to "検証中", "confirmed" to "当たり", "rejected" to "外れ", "closed" to "終了")[status] ?: NO_VALUE
 
 /** 計画の状態の表示名。知らない値はそのまま */
 fun planStatusLabel(status: String): String =
-    when (status) {
-        "planned" -> "計画中"
-        "holding" -> "保有中"
-        "closed" -> "売却済み"
-        "cancelled" -> "取りやめ"
-        else -> status
-    }
+    mapOf("planned" to "計画中", "holding" to "保有中", "closed" to "売却済み", "cancelled" to "取りやめ")[status] ?: status
 
 /** timestamptz の文字列を日本時間の YYYY-MM-DD にする。読めなければ先頭 10 文字 */
 fun createdDateJst(createdAt: String): String =
@@ -77,9 +64,7 @@ fun formatStopLossPct(v: Double?): String =
     if (v == null) NO_VALUE else String.format(java.util.Locale.US, "%.1f%%", v).replace(".0%", "%")
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
-
 private fun JsonObject.num(key: String): Double? = str(key)?.toDoubleOrNull()
-
 private fun rows(json: String): List<JsonObject> = (Json.parseToJsonElement(json) as JsonArray).map { it.jsonObject }
 
 /** hypotheses（stocks を埋め込んだもの）と plans の JSON から詳細を作る。見つからなければ null */

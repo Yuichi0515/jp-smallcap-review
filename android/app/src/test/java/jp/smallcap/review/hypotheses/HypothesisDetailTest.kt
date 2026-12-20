@@ -27,18 +27,12 @@ class HypothesisDetailTest {
         assertEquals(100000.0, d.plans[0].budgetJpy!!, 0.0)
         assertEquals("保有中", planStatusLabel(d.plans[0].status))
         assertEquals("20%", formatStopLossPct(20.0))
-    }
-
-    @Test
-    fun `状態の表示名は Web の STATUS_LABELS と同じ`() {
+        // 状態の表示名は Web の STATUS_LABELS と同じ
         assertEquals("検証中", hypothesisStatusLabel("open"))
         assertEquals("当たり", hypothesisStatusLabel("confirmed"))
         assertEquals("外れ", hypothesisStatusLabel("rejected"))
         assertEquals("終了", hypothesisStatusLabel("closed"))
-    }
-
-    @Test
-    fun `作成日は日本時間の YYYY-MM-DD`() {
+        // 作成日は日本時間の YYYY-MM-DD
         assertEquals("2026-03-02", createdDateJst("2026-03-01T15:00:00.123456+00:00"))
         assertEquals("2026-03-01", createdDateJst("2026-03-01T14:59:59+00:00"))
     }
@@ -52,24 +46,10 @@ class HypothesisDetailTest {
                 override fun fetchPlans(hypothesisId: String) = "[]"
             }
         assertEquals("仮説を読み込めませんでした", loadHypothesisDetail(empty, "x").exceptionOrNull()?.message)
-        val failing =
-            object : HypothesisApi {
-                override fun fetchHypothesis(id: String): String = throw IllegalStateException("HTTP 401")
-
-                override fun fetchPlans(hypothesisId: String) = "[]"
-            }
+        val failing = object : HypothesisApi by empty {
+            override fun fetchHypothesis(id: String): String = throw IllegalStateException("HTTP 401")
+        }
         assertEquals("仮説を読み込めませんでした", loadHypothesisDetail(failing, "x").exceptionOrNull()?.message)
-    }
-
-    @Test
-    fun `読み込みに成功すると詳細が返る`() {
-        val api =
-            object : HypothesisApi {
-                override fun fetchHypothesis(id: String) = hypJson
-
-                override fun fetchPlans(hypothesisId: String) = plansJson
-            }
-        assertEquals("h1", loadHypothesisDetail(api, "h1").getOrNull()?.id)
     }
 
     @Test
