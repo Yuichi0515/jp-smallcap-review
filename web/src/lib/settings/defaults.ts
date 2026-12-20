@@ -9,9 +9,16 @@ export const RULE_TYPES = [
   "review_due",
 ] as const;
 /** カタリスト通知の種類。`m4_notifications.json` の対象外なので、RULE_TYPES とは分ける。 */
-export const CATALYST_RULE_TYPES = ["catalyst_activist", "catalyst_kiyohara_realistic", "catalyst_tob"] as const;
-/** 設定画面に出す全種類（RULE_TYPES の 6 種類とカタリストの 2 種類）。 */
-export const ALL_RULE_TYPES = [...RULE_TYPES, ...CATALYST_RULE_TYPES] as const;
+export const CATALYST_RULE_TYPES = [
+  "catalyst_activist",
+  "catalyst_kiyohara_realistic",
+  "catalyst_tob",
+  "catalyst_dividend",
+] as const;
+/** フェーズ2の通知の種類（決算発表予定、仮説の破棄条件）。これも `m4_notifications.json` の対象外。 */
+export const PHASE2_RULE_TYPES = ["earnings_date", "hypothesis_break"] as const;
+/** 設定画面に出す全種類（RULE_TYPES の 6 種類、カタリストの 4 種類、フェーズ2の 2 種類）。 */
+export const ALL_RULE_TYPES = [...RULE_TYPES, ...CATALYST_RULE_TYPES, ...PHASE2_RULE_TYPES] as const;
 export type RuleType = (typeof ALL_RULE_TYPES)[number];
 
 export const RULE_LABELS: Record<RuleType, string> = {
@@ -24,6 +31,9 @@ export const RULE_LABELS: Record<RuleType, string> = {
   catalyst_activist: "アクティビストの大量保有",
   catalyst_kiyohara_realistic: "清原流（現実的）の判定変化",
   catalyst_tob: "TOB・MBO",
+  catalyst_dividend: "増配",
+  earnings_date: "決算発表予定",
+  hypothesis_break: "仮説の破棄条件",
 };
 
 export type RuleSetting = {
@@ -47,4 +57,7 @@ export const DEFAULT_RULES: Record<RuleType, RuleSetting> = {
   catalyst_activist: { enabled: true, priority: "high", params: {} },
   catalyst_kiyohara_realistic: { enabled: true, priority: "mid", params: {} },
   catalyst_tob: { enabled: true, priority: "high", params: {} },
+  catalyst_dividend: { enabled: true, priority: "high", params: {} },
+  earnings_date: { enabled: true, priority: "mid", params: {} },
+  hypothesis_break: { enabled: true, priority: "high", params: {} },
 };

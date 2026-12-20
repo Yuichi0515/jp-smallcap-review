@@ -18,7 +18,7 @@ const initial: SettingsFormState = { errors: {}, message: null };
 
 function form(stop: string, ratio: string): FormData {
   const fd = new FormData();
-  for (const t of ["stop_loss", "target", "new_candidate", "kiyohara_change", "volume_surge", "review_due", "catalyst_activist", "catalyst_kiyohara_realistic", "catalyst_tob"]) {
+  for (const t of ["stop_loss", "target", "new_candidate", "kiyohara_change", "volume_surge", "review_due", "catalyst_activist", "catalyst_kiyohara_realistic", "catalyst_tob", "catalyst_dividend", "earnings_date", "hypothesis_break"]) {
     fd.set(t + ".enabled", "on");
     fd.set(t + ".priority", "mid");
   }
@@ -36,12 +36,12 @@ describe("/settings の保存", () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it("正しい入力は 9 種類すべてを保存する（受け入れ条件）", async () => {
+  it("正しい入力は 12 種類すべてを保存する（受け入れ条件）", async () => {
     upsert.mockClear();
     const r = await saveSettings(initial, form("5", "4"));
     expect(r.message).toBe("保存しました");
     expect(upsert).toHaveBeenCalledTimes(1);
     const rows = (upsert.mock.calls[0] as unknown as [unknown[]])[0];
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(12);
   });
 });

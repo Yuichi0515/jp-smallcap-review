@@ -131,6 +131,67 @@ def tob_notifications(
     return out
 
 
+def _forecast_dividend(row: dict[str, Any]) -> float | None:
+    """開示の「年間の予想配当」。FY は raw の NxFDivAnn（来期予想）、それ以外は forecast_dividend_annual。"""
+    if row.get("period_type") == "FY":
+        value = (row.get("raw") or {}).get("NxFDivAnn")
+    else:
+        value = row.get("forecast_dividend_annual")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def dividend_notifications(
+    supabase: Any, plans: list[dict[str, Any]], date: str
+) -> list[dict[str, Any]]:
+    """対象日の 4 日前から対象日までの開示で、年間の予想配当が前回の開示より増えた銘柄（増配予想）。
+
+    株式分割・併合による調整は見ないため、分割した銘柄は誤検知することがある。
+    """
+    start = (dt.date.fromisoformat(date) - dt.timedelta(days=ACTIVIST_DAYS)).isoformat()
+    out = []
+    for p in plans:
+        code = p["code"]
+        rows = (
+            supabase.table("financial_statements")
+            .select("*")
+            .eq("code", code)
+            .lte("disclosed_date", date)
+            .order("disclosed_date", desc=True)
+            .execute()
+            .data
+            or []
+        )
+        # 同じ開示日に複数行あるときは、先に並んだ 1 行を使う
+        by_date: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            by_date.setdefault(str(r["disclosed_date"]), r)
+        dates = sorted(by_date, reverse=True)
+        for i, d in enumerate(dates[:-1]):
+            if d < start:
+                break
+            now = _forecast_dividend(by_date[d])
+            before = _forecast_dividend(by_date[dates[i + 1]])
+            if now is None or before is None or now <= before:
+                continue
+            out.append(
+                {
+                    "type": "catalyst_dividend",
+                    "priority": "high",
+                    "code": code,
+                    "title": f"{p['name']}: 増配予想（年 {before:g} 円 → {now:g} 円）",
+                    "body": None,
+                    "dedupe_key": f"catalyst_dividend:{code}:{d}",
+                    "detail": {"disclosed_date": d, "before": before, "now": now},
+                }
+            )
+    return out
+
+
 def _level_rows(supabase: Any, code: str) -> Any:
     return supabase.table("metrics_edinet_daily").select("kiyohara_level").eq("code", code)
 
@@ -197,7 +258,8 @@ def run(supabase: Any, date: str, service_account_json: str) -> int:
     items = apply_rules(
         activist_notifications(supabase, plans, date)
         + kiyohara_notifications(supabase, plans, date)
-        + tob_notifications(supabase, plans, date),
+        + tob_notifications(supabase, plans, date)
+        + dividend_notifications(supabase, plans, date),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)
