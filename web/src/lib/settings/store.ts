@@ -26,7 +26,7 @@ export async function loadRules(supabase: SupabaseClient): Promise<Record<RuleTy
   return out;
 }
 
-/** 12 種類すべてを (user_id, type) で upsert し、updated_at を更新する。 */
+/** 14 種類すべてを (user_id, type) で upsert し、updated_at を更新する。 */
 export async function saveRules(
   supabase: SupabaseClient,
   userId: string,

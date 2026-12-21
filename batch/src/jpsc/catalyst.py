@@ -12,6 +12,7 @@ import os
 import sys
 from typing import Any
 
+from jpsc.disclosure import earnings_update_notifications, large_holding_notifications
 from jpsc.earnings_date import earnings_date_notifications
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
 from jpsc.hypothesis_break import hypothesis_break_notifications
@@ -281,7 +282,9 @@ def run(
         + tob_notifications(supabase, plans, date)
         + dividend_notifications(supabase, plans, date)
         + safe_earnings_notifications(jq, supabase, plans, date)
-        + hypothesis_break_notifications(supabase, user_id, date),
+        + hypothesis_break_notifications(supabase, user_id, date)
+        + earnings_update_notifications(supabase, plans, date)
+        + large_holding_notifications(supabase, plans, date),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)
