@@ -1,18 +1,42 @@
 import Link from "next/link";
+import { CopyButton } from "@/app/reviews/review-forms";
 import { STATUS_LABEL, TARGET_LABEL } from "@/lib/proposals/labels";
+import { loadMonthlySummaryInput } from "@/lib/proposals/summary-data";
+import { buildMonthlySummary, defaultMonth, isMonth } from "@/lib/proposals/summary";
 import { loadProposals } from "@/lib/proposals/store";
 import { createClient } from "@/lib/supabase/server";
 import { DecisionForm, ProposalForm } from "./proposal-forms";
 
-/** 月次の改善提案。AI の案を貼り戻し、採用か見送りを理由と一緒に残す。 */
-export default async function ProposalsPage() {
+/** 月次の改善提案。月の集計をコピーし、AI の案を貼り戻して、採用か見送りを理由と一緒に残す。 */
+export default async function ProposalsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ month?: string | string[] }>;
+}) {
   const supabase = await createClient();
   const proposals = await loadProposals(supabase);
-  const month = new Date().toISOString().slice(0, 7);
+  const now = new Date();
+  const param = (await searchParams)?.month;
+  const selected = isMonth(param) ? param : defaultMonth(now);
+  const summary = buildMonthlySummary(await loadMonthlySummaryInput(supabase, selected));
+  const month = now.toISOString().slice(0, 7);
 
   return (
     <main>
       <h1>改善提案</h1>
+
+      <h2>月の集計をコピーする</h2>
+      <form method="get">
+        <label>
+          月 <input type="month" name="month" defaultValue={selected} required />
+        </label>{" "}
+        <button type="submit">表示</button>
+      </form>
+      <p>
+        <CopyButton text={summary} />
+      </p>
+      <pre style={{ whiteSpace: "pre-wrap" }}>{summary}</pre>
+
       <h2>改善案を貼り戻す</h2>
       <ProposalForm month={month} />
 
