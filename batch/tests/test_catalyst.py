@@ -46,18 +46,19 @@ class FakeQuery:
         return self
 
     def upsert(self, rows, on_conflict=None, ignore_duplicates=False):
-        self.rows = rows
+        self.rows, self.conflict, self.ignore = rows, on_conflict, ignore_duplicates
         return self
 
     def execute(self):
         table = self.db.tables.setdefault(self.name, [])
         if self.rows is not None:
+            keys = (self.conflict or "user_id,dedupe_key").split(",")
             new = []
             for r in self.rows:
-                if any(
-                    t["user_id"] == r["user_id"] and t["dedupe_key"] == r["dedupe_key"]
-                    for t in table
-                ):
+                same = [t for t in table if all(t.get(k) == r.get(k) for k in keys)]
+                if same:
+                    if not self.ignore:
+                        same[0].update(r)
                     continue
                 table.append(r)
                 new.append(r)
@@ -424,3 +425,131 @@ def test_増配の設定がオフなら通知は作られない():
     )
     catalyst.run(db, DIV_DATE, "")
     assert [n for n in db.tables["notifications"] if n["type"] == "catalyst_dividend"] == []
+
+
+# --- 決算後の仮説の検証（#226） ---
+
+
+def hyp(status="open", created_at="2026-12-01T00:30:00+09:00"):
+    return {
+        "id": "h1",
+        "user_id": "u1",
+        "code": "13010",
+        "status": status,
+        "created_at": created_at,
+    }
+
+
+def stmt(disclosed, op, code="13010"):
+    return {"code": code, "disclosed_date": disclosed, "forecast_op_income": op}
+
+
+def check_db(statements, hypotheses=None, rules=None):
+    db = make_db()
+    db.tables["hypotheses"] = [hyp()] if hypotheses is None else hypotheses
+    db.tables["financial_statements"] = statements
+    db.tables["hypothesis_checks"] = []
+    db.tables["metrics_daily"] = [
+        {"code": "13010", "metric_date": "2026-12-08", "op_growth": 0.5, "growth_rate": 0.9},
+        {"code": "13010", "metric_date": "2026-12-09", "op_growth": -0.1, "growth_rate": 0.2},
+        {"code": "13010", "metric_date": "2026-12-10", "op_growth": -0.2, "growth_rate": 0.3},
+    ]
+    db.tables["daily_prices"] = [
+        {"code": "13010", "trade_date": "2026-11-30", "close": 1000.0},
+        {"code": "13010", "trade_date": "2026-12-09", "close": 1100.0},
+        {"code": "13010", "trade_date": DATE, "close": 1200.0},
+    ]
+    db.tables["notification_rules"] = rules or []
+    return db
+
+
+def checks_of(db):
+    return db.tables["hypothesis_checks"]
+
+
+def hc_notifications(db):
+    return [n for n in db.tables["notifications"] if n["type"] == "hypothesis_check"]
+
+
+def test_決算の開示で検証の行が1行作られ値が入る():
+    """受け入れ条件: 開示日ごとに 1 行。値と判定が入る。"""
+    db = check_db([stmt("2026-12-09", 8e8), stmt("2026-11-10", 10e8)])
+    catalyst.run(db, DATE, "")
+    (row,) = checks_of(db)
+    assert row["disclosed_date"] == "2026-12-09"
+    assert row["op_growth"] == -0.1  # 開示日以後でいちばん古い metrics_daily
+    assert row["sales_growth"] == 0.2
+    assert row["forecast_op_now"] == 8e8
+    assert row["forecast_op_before"] == 10e8
+    assert row["price_start"] == 1000.0  # 仮説を作った日（12/01）以前でいちばん新しい終値
+    assert row["price_now"] == 1200.0
+    assert row["verdict"] == "warning"
+    assert len(row["reasons"]) == 2
+
+
+def test_値が無ければnullで順調になる():
+    """受け入れ条件: metrics_daily や前の開示が無ければ null。"""
+    db = check_db([stmt("2026-12-09", 8e8)])
+    db.tables["metrics_daily"] = []
+    catalyst.run(db, DATE, "")
+    (row,) = checks_of(db)
+    assert row["op_growth"] is None
+    assert row["sales_growth"] is None
+    assert row["forecast_op_before"] is None
+    assert row["verdict"] == "on_track"
+
+
+def test_同じ開示日の複数行は先に並んだ1行を使う():
+    db = check_db([stmt("2026-12-09", 8e8), stmt("2026-12-09", 1e8)])
+    catalyst.run(db, DATE, "")
+    (row,) = checks_of(db)
+    assert row["forecast_op_now"] == 8e8
+
+
+def test_2回動かしても行も通知も増えない():
+    """受け入れ条件: 2 回動かしても hypothesis_checks の行も通知も増えない。"""
+    db = check_db([stmt("2026-12-09", 8e8), stmt("2026-11-10", 10e8)])
+    catalyst.run(db, DATE, "")
+    catalyst.run(db, DATE, "")
+    assert len(checks_of(db)) == 1
+    assert len(hc_notifications(db)) == 1
+    assert hc_notifications(db)[0]["dedupe_key"] == "hypothesis_check:h1:2026-12-09"
+
+
+def test_openでない仮説では行も通知も作られない():
+    """受け入れ条件: 状態が open 以外の仮説。"""
+    db = check_db([stmt("2026-12-09", 8e8)], hypotheses=[hyp(status="kept")])
+    catalyst.run(db, DATE, "")
+    assert checks_of(db) == []
+    assert hc_notifications(db) == []
+
+
+def test_仮説を作る前の開示では行も通知も作られない():
+    """受け入れ条件: 仮説を作った日（日本時間）以前の開示。UTC では 12/08 でも日本時間は 12/09。"""
+    db = check_db(
+        [stmt("2026-12-09", 8e8)], hypotheses=[hyp(created_at="2026-12-08T16:00:00+00:00")]
+    )
+    catalyst.run(db, DATE, "")
+    assert checks_of(db) == []
+    assert hc_notifications(db) == []
+
+
+def test_4日前より前の開示は対象外():
+    db = check_db([stmt("2026-12-05", 8e8)])
+    catalyst.run(db, DATE, "")
+    assert checks_of(db) == []
+
+
+def test_通知設定がオフでも記録は保存され通知だけ作られない():
+    """受け入れ条件: hypothesis_check がオフでも行は保存される。"""
+    db = check_db([stmt("2026-12-09", 8e8)], rules=[rule("hypothesis_check", enabled=False)])
+    catalyst.run(db, DATE, "")
+    assert len(checks_of(db)) == 1
+    assert hc_notifications(db) == []
+
+
+def test_検証の通知は銘柄名つきで1件作られる():
+    db = check_db([stmt("2026-12-09", 8e8), stmt("2026-11-10", 10e8)])
+    catalyst.run(db, DATE, "")
+    (n,) = hc_notifications(db)
+    assert n["title"].startswith("極洋: 決算後の仮説の検証（要注意")
