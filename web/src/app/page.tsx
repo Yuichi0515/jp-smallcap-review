@@ -35,7 +35,10 @@ export default async function HomePage() {
         <Link href="/reviews" style={{ marginRight: "1rem" }}>
           振り返り
         </Link>
-        <Link href="/import" style={{ marginRight: "1rem" }}>
+        <Link href="/proposals" style={{ marginRight: "1rem" }}>
+          改善提案
+        </Link>
+        <Link href="/import"style={{ marginRight: "1rem" }}>
           保有の取り込み
         </Link>
         <Link href="/settings" style={{ marginRight: "1rem" }}>
