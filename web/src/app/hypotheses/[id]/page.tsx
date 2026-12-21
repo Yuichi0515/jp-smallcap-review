@@ -1,5 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  formatOku,
+  formatPercent,
+  formatYen,
+  loadHypothesisChecks,
+  VERDICT_LABELS,
+} from "@/lib/hypotheses/checks";
 import { loadHypothesis } from "@/lib/hypotheses/detail";
 import { HYPOTHESIS_STATUSES, STATUS_LABELS } from "@/lib/hypotheses/load";
 import { loadAvgVolume, loadHoldings } from "@/lib/plan/store";
@@ -18,9 +25,10 @@ export default async function HypothesisDetailPage({
   const h = await loadHypothesis(supabase, id);
   if (!h) notFound();
 
-  const [holdings, avgVol] = await Promise.all([
+  const [holdings, avgVol, checks] = await Promise.all([
     loadHoldings(supabase),
     loadAvgVolume(supabase, h.code),
+    loadHypothesisChecks(supabase, h.id),
   ]);
   const options = HYPOTHESIS_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
@@ -44,6 +52,33 @@ export default async function HypothesisDetailPage({
         <dt>本文</dt>
         <dd style={{ whiteSpace: "pre-wrap" }}>{h.body}</dd>
       </dl>
+      <section>
+        <h2>決算後の検証</h2>
+        {checks.length === 0 ? (
+          <p>まだ決算は出ていません</p>
+        ) : (
+          <ul>
+            {checks.map((c) => (
+              <li key={c.id}>
+                <p>
+                  {c.disclosedDate}　{VERDICT_LABELS[c.verdict]}
+                  {c.reasons.length > 0 ? `：${c.reasons.join("、")}` : ""}
+                </p>
+                <p>
+                  営業利益の伸び {formatPercent(c.opGrowth)}／売上の伸び{" "}
+                  {formatPercent(c.salesGrowth)}
+                </p>
+                <p>
+                  会社予想の営業利益 {formatOku(c.forecastOpBefore)} → {formatOku(c.forecastOpNow)}
+                </p>
+                <p>
+                  株価 {formatYen(c.priceStart)} → {formatYen(c.priceNow)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <StatusForm id={h.id} status={h.status} options={options} />
       <PlanForm id={h.id} holdings={holdings} avgVol={avgVol} />
     </main>
