@@ -157,7 +157,8 @@ def test_アクティビストでない報告は通知されない():
     """受け入れ条件: is_activist が false の大量保有報告では通知が作られない。"""
     db = make_db(large=[holding("2026-12-08T10:00:00+09:00", is_activist=False)])
     catalyst.run(db, DATE, "")
-    assert db.tables["notifications"] == []
+    # catalyst_activist は作られない（アクティビスト以外は disclosure_large_holding で通知する）
+    assert [n for n in db.tables["notifications"] if n["type"] == "catalyst_activist"] == []
 
 
 def test_計画が無い銘柄とclosedの銘柄は対象外():
@@ -411,7 +412,7 @@ def test_増配を2回動かしても通知は1件のまま():
     db = div_db([fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", 60)])
     catalyst.run(db, DIV_DATE, "")
     catalyst.run(db, DIV_DATE, "")
-    ns = db.tables["notifications"]
+    ns = [n for n in db.tables["notifications"] if n["type"] == "catalyst_dividend"]
     assert [n["dedupe_key"] for n in ns] == ["catalyst_dividend:12340:2026-12-16"]
 
 
@@ -422,4 +423,4 @@ def test_増配の設定がオフなら通知は作られない():
         rules=[rule("catalyst_dividend", enabled=False)],
     )
     catalyst.run(db, DIV_DATE, "")
-    assert db.tables["notifications"] == []
+    assert [n for n in db.tables["notifications"] if n["type"] == "catalyst_dividend"] == []

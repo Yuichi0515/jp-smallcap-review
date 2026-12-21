@@ -41,6 +41,15 @@ describe("カタリストの通知設定", () => {
     expect(RULE_LABELS.hypothesis_break).toBe("仮説の破棄条件");
     expect(DEFAULT_RULES.hypothesis_break).toEqual({ enabled: true, priority: "high", params: {} });
   });
+  it("適時開示の 2 種類の表示名と初期値（オン・優先度 mid）", () => {
+    expect(RULE_LABELS.disclosure_earnings).toBe("決算数値の更新");
+    expect(DEFAULT_RULES.disclosure_earnings).toEqual({ enabled: true, priority: "mid", params: {} });
+    expect(RULE_LABELS.disclosure_large_holding).toBe("大量保有報告（アクティビスト以外）");
+    expect(DEFAULT_RULES.disclosure_large_holding).toEqual({ enabled: true, priority: "mid", params: {} });
+    for (const t of ["disclosure_earnings", "disclosure_large_holding"]) {
+      expect(RULE_TYPES as readonly string[]).not.toContain(t);
+    }
+  });
   it("catalyst_dividend は CATALYST_RULE_TYPES に入り、m4 の対象（RULE_TYPES）には 3 種類とも入らない", () => {
     expect(CATALYST_RULE_TYPES).toContain("catalyst_dividend");
     for (const t of ["catalyst_dividend", "earnings_date", "hypothesis_break"]) {
