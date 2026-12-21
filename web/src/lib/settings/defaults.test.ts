@@ -46,6 +46,11 @@ describe("カタリストの通知設定", () => {
     expect(DEFAULT_RULES.hypothesis_check).toEqual({ enabled: true, priority: "mid", params: {} });
     expect(RULE_TYPES as readonly string[]).not.toContain("hypothesis_check");
   });
+  it("過去検証の完了の表示名と初期値（オン・優先度 low）", () => {
+    expect(RULE_LABELS.backtest_done).toBe("過去検証の完了");
+    expect(DEFAULT_RULES.backtest_done).toEqual({ enabled: true, priority: "low", params: {} });
+    expect(RULE_TYPES as readonly string[]).not.toContain("backtest_done");
+  });
   it("適時開示の 2 種類の表示名と初期値（オン・優先度 mid）", () => {
     expect(RULE_LABELS.disclosure_earnings).toBe("決算数値の更新");
     expect(DEFAULT_RULES.disclosure_earnings).toEqual({ enabled: true, priority: "mid", params: {} });
