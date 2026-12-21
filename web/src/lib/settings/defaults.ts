@@ -19,12 +19,15 @@ export const CATALYST_RULE_TYPES = [
 export const PHASE2_RULE_TYPES = ["earnings_date", "hypothesis_break"] as const;
 /** 適時開示の通知の種類（決算数値の更新、アクティビスト以外の大量保有報告）。これも `m4_notifications.json` の対象外。 */
 export const DISCLOSURE_RULE_TYPES = ["disclosure_earnings", "disclosure_large_holding"] as const;
-/** 設定画面に出す全種類（RULE_TYPES の 6 種類、カタリストの 4 種類、フェーズ2の 2 種類、適時開示の 2 種類）。 */
+/** 決算後の仮説の自動検証の通知の種類。これも `m4_notifications.json` の対象外。 */
+export const HYPOTHESIS_CHECK_RULE_TYPES = ["hypothesis_check"] as const;
+/** 設定画面に出す全種類（RULE_TYPES の 6 種類、カタリストの 4 種類、フェーズ2の 2 種類、適時開示の 2 種類、仮説の検証の 1 種類）。 */
 export const ALL_RULE_TYPES = [
   ...RULE_TYPES,
   ...CATALYST_RULE_TYPES,
   ...PHASE2_RULE_TYPES,
   ...DISCLOSURE_RULE_TYPES,
+  ...HYPOTHESIS_CHECK_RULE_TYPES,
 ] as const;
 export type RuleType = (typeof ALL_RULE_TYPES)[number];
 
@@ -43,6 +46,7 @@ export const RULE_LABELS: Record<RuleType, string> = {
   hypothesis_break: "仮説の破棄条件",
   disclosure_earnings: "決算数値の更新",
   disclosure_large_holding: "大量保有報告（アクティビスト以外）",
+  hypothesis_check: "決算後の仮説の検証",
 };
 
 export type RuleSetting = {
@@ -71,4 +75,5 @@ export const DEFAULT_RULES: Record<RuleType, RuleSetting> = {
   hypothesis_break: { enabled: true, priority: "high", params: {} },
   disclosure_earnings: { enabled: true, priority: "mid", params: {} },
   disclosure_large_holding: { enabled: true, priority: "mid", params: {} },
+  hypothesis_check: { enabled: true, priority: "mid", params: {} },
 };

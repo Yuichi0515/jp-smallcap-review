@@ -41,6 +41,11 @@ describe("カタリストの通知設定", () => {
     expect(RULE_LABELS.hypothesis_break).toBe("仮説の破棄条件");
     expect(DEFAULT_RULES.hypothesis_break).toEqual({ enabled: true, priority: "high", params: {} });
   });
+  it("決算後の仮説の検証の表示名と初期値（オン・優先度 mid）", () => {
+    expect(RULE_LABELS.hypothesis_check).toBe("決算後の仮説の検証");
+    expect(DEFAULT_RULES.hypothesis_check).toEqual({ enabled: true, priority: "mid", params: {} });
+    expect(RULE_TYPES as readonly string[]).not.toContain("hypothesis_check");
+  });
   it("適時開示の 2 種類の表示名と初期値（オン・優先度 mid）", () => {
     expect(RULE_LABELS.disclosure_earnings).toBe("決算数値の更新");
     expect(DEFAULT_RULES.disclosure_earnings).toEqual({ enabled: true, priority: "mid", params: {} });
