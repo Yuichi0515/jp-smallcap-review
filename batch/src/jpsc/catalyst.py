@@ -16,6 +16,12 @@ from jpsc.disclosure import earnings_update_notifications, large_holding_notific
 from jpsc.earnings_date import earnings_date_notifications
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
 from jpsc.hypothesis_break import hypothesis_break_notifications
+from jpsc.hypothesis_check import (
+    hypothesis_check_notifications,
+    hypothesis_check_rows,
+    save_hypothesis_checks,
+    stock_names,
+)
 from jpsc.jquants import JQuantsClient, JQuantsConfig, JQuantsConfigError
 from jpsc.notify import send
 from jpsc.notify.run import load_plans, load_rules, save_notifications
@@ -276,6 +282,8 @@ def run(
         return 1
     plans = load_plans(supabase, user_id, date)
     rules = load_rules(supabase, user_id)
+    check_rows = hypothesis_check_rows(supabase, user_id, date)
+    save_hypothesis_checks(supabase, check_rows)
     items = apply_rules(
         activist_notifications(supabase, plans, date)
         + kiyohara_notifications(supabase, plans, date)
@@ -284,7 +292,8 @@ def run(
         + safe_earnings_notifications(jq, supabase, plans, date)
         + hypothesis_break_notifications(supabase, user_id, date)
         + earnings_update_notifications(supabase, plans, date)
-        + large_holding_notifications(supabase, plans, date),
+        + large_holding_notifications(supabase, plans, date)
+        + hypothesis_check_notifications(check_rows, stock_names(supabase, check_rows)),
         rules,
     )
     created = save_notifications(supabase, user_id, date, items)

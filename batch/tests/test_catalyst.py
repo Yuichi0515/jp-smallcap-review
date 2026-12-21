@@ -46,20 +46,22 @@ class FakeQuery:
         return self
 
     def upsert(self, rows, on_conflict=None, ignore_duplicates=False):
-        self.rows = rows
+        self.rows, self.conflict, self.ignore = rows, on_conflict, ignore_duplicates
         return self
 
     def execute(self):
         table = self.db.tables.setdefault(self.name, [])
         if self.rows is not None:
+            keys = (self.conflict or "user_id,dedupe_key").split(",")
             new = []
             for r in self.rows:
-                if any(
-                    t["user_id"] == r["user_id"] and t["dedupe_key"] == r["dedupe_key"]
-                    for t in table
-                ):
+                found = [t for t in table if all(t[k] == r[k] for k in keys)]
+                if found and self.ignore:
                     continue
-                table.append(r)
+                if found:
+                    found[0].update(r)
+                else:
+                    table.append(r)
                 new.append(r)
             return Result(new)
         ops = {

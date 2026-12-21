@@ -22,7 +22,15 @@ def make_db(status="open", today=None, prev=None, rules=None):
     return FakeSupabase(
         {
             "stocks": [{"code": "12340", "name": "テスト"}],
-            "hypotheses": [{"id": "h1", "user_id": "u1", "code": "12340", "status": status}],
+            "hypotheses": [
+                {
+                    "id": "h1",
+                    "user_id": "u1",
+                    "code": "12340",
+                    "status": status,
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                }
+            ],
             "metrics_daily": metrics,
             "plans": [],
             "daily_prices": [],
