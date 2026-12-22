@@ -12,16 +12,17 @@ function pct(v: number | null | undefined): string {
 /** ホーム。資金の使い方、保有、今日の候補を 1 画面で見せる。 */
 export default async function HomePage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const home = await loadHome(supabase);
-  const unread = await loadUnreadCount(supabase);
+  const [claimsRes, home, unread] = await Promise.all([
+    supabase.auth.getClaims(),
+    loadHome(supabase),
+    loadUnreadCount(supabase),
+  ]);
+  const email = claimsRes.data?.claims.email;
 
   return (
     <main>
       <h1>ホーム</h1>
-      <p>ログイン中: {user?.email}</p>
+      <p>ログイン中: {email}</p>
       <nav aria-label="メニュー">
         <Link href="/hypotheses" style={{ marginRight: "1rem" }}>
           仮説
