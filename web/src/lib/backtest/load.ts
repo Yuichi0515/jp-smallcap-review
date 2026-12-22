@@ -15,13 +15,10 @@ export type HorizonResult = {
 
 /** 期間ひとつ分の結果。horizons のキーは "5"、"10"、"20"。 */
 export type PeriodResult = {
-  candidate_days?: number;
-  unique_codes?: number;
   horizons: Record<string, HorizonResult>;
 };
 
 export type BacktestResults = { train: PeriodResult; test: PeriodResult };
-
 export type BacktestRow = {
   id: string;
   strategy: string;

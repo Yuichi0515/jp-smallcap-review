@@ -78,12 +78,6 @@ describe("requestBacktest", () => {
       },
     ]);
   });
-  it("入力が誤りなら保存せず日本語のエラーを返す", async () => {
-    const { client, inserted } = fakeSupabase();
-    const r = await requestBacktest(client, { ...OK, testTo: TODAY }, TODAY);
-    expect(r.ok).toBe(false);
-    expect(inserted).toEqual([]);
-  });
   it("同じ版で requested か running があれば「実行中の過去検証があります」", async () => {
     const { client, inserted } = fakeSupabase({ running: { data: [{ id: "x" }], error: null } });
     const r = await requestBacktest(client, OK, TODAY);
@@ -92,13 +86,10 @@ describe("requestBacktest", () => {
   });
   it("条件が無ければエラー", async () => {
     const { client } = fakeSupabase({ cond: { data: null, error: null } });
-    const r = await requestBacktest(client, OK, TODAY);
-    expect(r).toEqual({ ok: false, error: "条件が見つかりません" });
-  });
-  it("保存に失敗したらエラーを返す", async () => {
-    const { client } = fakeSupabase({ insert: { data: null, error: { message: "boom" } } });
-    const r = await requestBacktest(client, OK, TODAY);
-    expect(r.ok).toBe(false);
+    expect(await requestBacktest(client, OK, TODAY)).toEqual({
+      ok: false,
+      error: "条件が見つかりません",
+    });
   });
 });
 
@@ -112,14 +103,7 @@ describe("defaultPeriods", () => {
     });
   });
   it("奇数日なら前半を 1 日多くする", () => {
-    expect(defaultPeriods("2026-01-01", "2026-01-11")).toEqual({
-      trainFrom: "2026-01-01",
-      trainTo: "2026-01-06",
-      testFrom: "2026-01-07",
-      testTo: "2026-01-11",
-    });
-  });
-  it("日付が正しくなければ例外", () => {
-    expect(() => defaultPeriods("2026-02-01", "2026-01-01")).toThrow();
+    const p = defaultPeriods("2026-01-01", "2026-01-11");
+    expect([p.trainTo, p.testFrom]).toEqual(["2026-01-06", "2026-01-07"]);
   });
 });

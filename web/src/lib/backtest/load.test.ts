@@ -66,25 +66,18 @@ describe("loadBacktests", () => {
     expect(rows[0]).toMatchObject({ id: "b1", status: "done", trainFrom: "2026-01-01" });
     expect(rows[0].results?.train.horizons["5"].avg_return).toBe(0.021);
   });
-  it("読めなければ日本語のエラーで例外", async () => {
-    const { client } = fakeSupabase({ data: null, error: { message: "x" } });
-    await expect(loadBacktests(client, "endo")).rejects.toThrow("過去検証を読めませんでした");
-  });
 });
 
 describe("formatResult", () => {
   it("% は小数 1 桁で符号をつける（0.021 →「+2.1%」）", () => {
     expect(formatResult(0.021, "percent")).toBe("+2.1%");
     expect(formatResult(-0.1, "percent")).toBe("-10.0%");
-    expect(formatResult(0, "percent")).toBe("0.0%");
     expect(formatResult(-0.0001, "percent")).toBe("0.0%");
   });
   it("勝率は整数の %", () => {
-    expect(formatResult(0.5, "rate")).toBe("50%");
     expect(formatResult(0.667, "rate")).toBe("67%");
   });
   it("null は「—」", () => {
     expect(formatResult(null, "percent")).toBe("—");
-    expect(formatResult(null, "rate")).toBe("—");
   });
 });

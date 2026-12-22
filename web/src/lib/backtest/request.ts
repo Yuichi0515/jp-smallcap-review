@@ -80,9 +80,7 @@ export async function requestBacktest(
     .select("id, strategy, params")
     .eq("id", input.conditionId)
     .maybeSingle();
-  if (cond.error) {
-    return { ok: false, error: `条件を読めませんでした: ${cond.error.message}` };
-  }
+  if (cond.error) return { ok: false, error: "条件を読めませんでした" };
   if (!cond.data) return { ok: false, error: "条件が見つかりません" };
 
   const running = await supabase
@@ -91,12 +89,8 @@ export async function requestBacktest(
     .eq("condition_id", input.conditionId)
     .in("status", ["requested", "running"])
     .limit(1);
-  if (running.error) {
-    return { ok: false, error: `過去検証を確かめられませんでした: ${running.error.message}` };
-  }
-  if ((running.data ?? []).length > 0) {
-    return { ok: false, error: "実行中の過去検証があります" };
-  }
+  if (running.error) return { ok: false, error: "過去検証を確かめられませんでした" };
+  if ((running.data ?? []).length > 0) return { ok: false, error: "実行中の過去検証があります" };
 
   const ins = await supabase
     .from("backtests")
