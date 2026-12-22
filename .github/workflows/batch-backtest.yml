@@ -1,0 +1,58 @@
+name: Batch backtest
+
+# 過去検証。Web（条件チューニング）から入った依頼（backtests の requested）を処理し、結果を保存して完了を通知する。
+# 15 分おきに依頼の有無だけを見て、無ければすぐ終わる。依頼があれば TOPIX を取り込んでから実行する。
+# 18:00〜20:00（日本時間）の日次処理の間は、jpsc.backtest 側で処理を見送る（Supabase の負荷を分ける）。
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 日次処理（batch-data）とは別の列にする。同時に 2 つは動かさない
+concurrency:
+  group: batch-backtest
+  cancel-in-progress: false
+
+# このリポジトリは SHA-256 形式のため、checkout の git init も合わせる
+env:
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: batch
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: batch/pyproject.toml
+      - run: pip install -e .
+      - name: 依頼の有無
+        id: check
+        run: python -m jpsc.backtest --check
+      # 過去検証に使う期間の TOPIX を取り込む（失敗しても過去検証は続け、TOPIX との差だけ空になる）
+      - name: TOPIX
+        if: steps.check.outputs.pending == 'true'
+        continue-on-error: true
+        env:
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
+          JQUANTS_PLAN: ${{ vars.JQUANTS_PLAN || 'free' }}
+        run: python -m jpsc.ingest.topix --from 2024-09-01 --to "$(TZ=Asia/Tokyo date +%F)"
+      - name: 過去検証
+        if: steps.check.outputs.pending == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python -m jpsc.backtest
