@@ -1,0 +1,115 @@
+"""過去検証の計算（issue #239）の単体テスト。"""
+
+from __future__ import annotations
+
+import pytest
+
+from jpsc.backtest.engine import run_backtest, split_periods
+
+
+def _row(code: str) -> dict:
+    """遠藤流・清原流の両方の候補になる行。"""
+    return {
+        "code": code,
+        "market": "グロース",
+        "market_cap": 5e9,
+        "close": 1000,
+        "avg_turnover_20d": 5e7,
+        "price_days": 100,
+        "pbr": 1.0,
+        "psr": 1.0,
+        "growth_rate": 0.5,
+        "op_growth": 0.3,
+        "temperature": "普通",
+        "net_cash_ratio": 0.8,
+        "dividend_yield": 0.02,
+        "flags": [],
+    }
+
+
+def _setup(n_days: int = 25):
+    dates = [f"d{i:02d}" for i in range(n_days)]
+    days = [(d, [_row("1111"), _row("2222")] if i == 0 else []) for i, d in enumerate(dates)]
+    return dates, days
+
+
+def test_例_5日の平均リターン_勝率_超過リターン():
+    """1,000 円で +10% と -10% の 2 件、TOPIX 2,000→2,020 → 0.0 / 0.5 / -0.01。"""
+    dates, days = _setup()
+    closes = {
+        "1111": {d: 1000 for d in dates} | {dates[5]: 1100},
+        "2222": {d: 1000 for d in dates} | {dates[5]: 900},
+    }
+    topix = {d: 2000 for d in dates} | {dates[5]: 2020}
+    r = run_backtest(days, None, "endo", closes, topix)["horizons"][5]
+    assert r["count"] == 2
+    assert r["avg_return"] == pytest.approx(0.0)
+    assert r["win_rate"] == 0.5
+    assert r["avg_excess"] == pytest.approx(-0.01)
+    assert r["avg_max_drawdown"] is None
+
+
+def test_全体の集計_候補日数と銘柄数():
+    """candidate_days は候補が 1 件以上の日数、unique_codes は銘柄数。"""
+    _, days = _setup()
+    out = run_backtest(days, None, "endo", {}, {})
+    assert out["candidate_days"] == 1
+    assert out["unique_codes"] == 2
+
+
+def test_戦略は_kiyohara_か_endo():
+    """kiyohara でも候補を使う。不明な戦略は ValueError。"""
+    _, days = _setup()
+    assert run_backtest(days, None, "kiyohara", {}, {})["unique_codes"] == 2
+    with pytest.raises(ValueError):
+        run_backtest(days, None, "other", {}, {})
+
+
+def test_N営業日後の終値が無い候補は集計から外す():
+    """1111 は 10 日後の終値が無い。2222 だけ数える。"""
+    dates, days = _setup()
+    closes = {
+        "1111": {d: 1000 for d in dates if d != dates[10]},
+        "2222": {d: 1100 if d == dates[10] else 1000 for d in dates},
+    }
+    r = run_backtest(days, None, "endo", closes, {})["horizons"]
+    assert r[10]["count"] == 1
+    assert r[10]["avg_return"] == pytest.approx(0.1)
+    assert r[5]["count"] == 2
+
+
+def test_最大下落は翌営業日から20営業日後までの最安値():
+    """最安値 800 → -0.2。0 より大きければ 0。21 日後以降は見ない。"""
+    dates, days = _setup()
+    closes = {
+        "1111": {d: 1000 for d in dates} | {dates[3]: 800, dates[21]: 100},
+        "2222": {d: 1000 for d in dates} | {dates[1]: 1200},
+    }
+    r = run_backtest(days, None, "endo", closes, {})["horizons"][20]
+    assert r["worst_max_drawdown"] == pytest.approx(-0.2)
+    assert r["avg_max_drawdown"] == pytest.approx(-0.1)
+
+
+def test_TOPIXが無い日は超過リターンを平均から外す():
+    """TOPIX が無ければ avg_excess は null、リターンは数える。"""
+    dates, days = _setup()
+    closes = {c: {d: 1000 for d in dates} for c in ("1111", "2222")}
+    r = run_backtest(days, None, "endo", closes, {})["horizons"][5]
+    assert r["count"] == 2
+    assert r["avg_excess"] is None
+
+
+def test_件数0なら平均はnull():
+    """候補が無いとき、平均と勝率は null で count は 0。"""
+    r = run_backtest([("d0", [])], None, "endo", {}, {})["horizons"][5]
+    assert r["count"] == 0
+    assert r["avg_return"] is None
+    assert r["win_rate"] is None
+    assert r["worst_max_drawdown"] is None
+
+
+def test_期間を前半と後半に営業日数で半分に分ける():
+    """奇数なら前半を 1 日多くする。範囲外の日は含めない。"""
+    days = ["01", "02", "03", "04", "05", "06", "07"]
+    assert split_periods(days, "02", "06") == (["02", "03", "04"], ["05", "06"])
+    assert split_periods(days, "01", "04") == (["01", "02"], ["03", "04"])

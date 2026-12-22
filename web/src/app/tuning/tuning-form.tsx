@@ -4,7 +4,8 @@ import { useActionState } from "react";
 import type { Strategy } from "@/lib/candidates/load";
 import { DEFAULT_PARAMS, type ScreeningParams } from "@/lib/screening/rules";
 import { NUM_SPECS } from "@/lib/tuning/validate";
-import { activateTuning, saveTuning, type TuningFormState } from "./actions";
+import type { BacktestPeriods } from "@/lib/backtest/request";
+import { activateTuning, runBacktest, saveTuning, type TuningFormState } from "./actions";
 
 const INITIAL: TuningFormState = { errors: {}, message: null };
 const NOTE_MAX = 200;
@@ -88,6 +89,41 @@ export function TuningForm({
         </label>
       </p>
       <button type="submit" disabled={pending}>保存</button>
+      {state.message && <p role="alert">{state.message}</p>}
+    </form>
+  );
+}
+
+/** 選んだ版の過去検証を依頼するフォーム。期間の初期値は呼び出し側が渡す。 */
+export function BacktestForm({
+  conditionId,
+  periods,
+}: {
+  conditionId: string;
+  periods: BacktestPeriods | null;
+}) {
+  const [state, action, pending] = useActionState(runBacktest, INITIAL);
+  if (!periods) return <p>指標のデータがないため、過去検証を依頼できません</p>;
+  return (
+    <form action={action}>
+      <input type="hidden" name="condition_id" value={conditionId} />
+      <p>
+        <label>
+          調整用の開始日: <input name="train_from" defaultValue={periods.trainFrom} />
+        </label>{" "}
+        <label>
+          終了日: <input name="train_to" defaultValue={periods.trainTo} />
+        </label>
+      </p>
+      <p>
+        <label>
+          確認用の開始日: <input name="test_from" defaultValue={periods.testFrom} />
+        </label>{" "}
+        <label>
+          終了日: <input name="test_to" defaultValue={periods.testTo} />
+        </label>
+      </p>
+      <button type="submit" disabled={pending}>過去検証を実行</button>
       {state.message && <p role="alert">{state.message}</p>}
     </form>
   );

@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { loadBacktests, loadMetricRange } from "@/lib/backtest/load";
+import { defaultPeriods } from "@/lib/backtest/request";
+import { buildResultRows, hasPending, PENDING_MESSAGE, statusLabel } from "@/lib/backtest/view";
 import { formatScore } from "@/lib/candidates/format";
 import { parseStrategy, STRATEGIES, STRATEGY_LABELS } from "@/lib/candidates/load";
 import { createClient } from "@/lib/supabase/server";
 import { loadConditionVersions, loadPreviewData } from "@/lib/tuning/data";
 import { findVersion, formatDateTime, parseVersion } from "@/lib/tuning/format";
 import { previewChange } from "@/lib/tuning/preview";
-import { ActivateButton, TuningForm } from "./tuning-form";
+import { ActivateButton, BacktestForm, TuningForm } from "./tuning-form";
 
 /** チューニング画面。戦略ごとの版の一覧と、選んだ版の条件のプレビュー。 */
 export default async function TuningPage({
@@ -27,6 +30,11 @@ export default async function TuningPage({
     metricDate = data.metricDate;
     preview = previewChange(strategy, data.rows, selected.params, active.params);
   }
+
+  const backtests = await loadBacktests(supabase, strategy);
+  const range = selected ? await loadMetricRange(supabase) : null;
+  const periods = range ? defaultPeriods(range.first, range.last) : null;
+  const versionOf = new Map(versions.map((v) => [v.id, v.version]));
 
   return (
     <main>
@@ -96,6 +104,59 @@ export default async function TuningPage({
           )}
         </>
       )}
+      {selected && (
+        <section>
+          <h2>過去検証（v{selected.version}）</h2>
+          <BacktestForm key={selected.id} conditionId={selected.id} periods={periods} />
+        </section>
+      )}
+      <section>
+        <h2>過去検証の一覧</h2>
+        {hasPending(backtests) && <p>{PENDING_MESSAGE}</p>}
+        {backtests.length === 0 && <p>まだ過去検証はありません</p>}
+        {backtests.map((b) => (
+          <article key={b.id}>
+            <h3>
+              {b.conditionId && versionOf.has(b.conditionId) ? `v${versionOf.get(b.conditionId)}` : "-"}{" "}
+              / {statusLabel(b.status)} / 依頼 {formatDateTime(b.requestedAt)}
+            </h3>
+            <p>
+              調整用 {b.trainFrom} 〜 {b.trainTo} / 確認用 {b.testFrom} 〜 {b.testTo}
+            </p>
+            {b.status === "failed" && b.error && <p role="alert">{b.error}</p>}
+            {b.status === "done" && b.results && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>期間</th>
+                    <th>日数</th>
+                    <th>件数</th>
+                    <th>平均リターン</th>
+                    <th>勝率</th>
+                    <th>TOPIX との差</th>
+                    <th>最大下落（平均）</th>
+                    <th>最大下落（最悪）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buildResultRows(b.results).map((r) => (
+                    <tr key={`${r.period}-${r.horizon}`}>
+                      <td>{r.period}</td>
+                      <td>{r.horizon}</td>
+                      <td>{r.count}</td>
+                      <td>{r.avgReturn}</td>
+                      <td>{r.winRate}</td>
+                      <td>{r.avgExcess}</td>
+                      <td>{r.avgMaxDrawdown}</td>
+                      <td>{r.worstMaxDrawdown}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </article>
+        ))}
+      </section>
       {sp.version !== undefined && !selected && <p>指定された版が見つかりません</p>}
       {selected && !active && <p>有効な版がないため、プレビューを出せません</p>}
       {selected && active && preview && (

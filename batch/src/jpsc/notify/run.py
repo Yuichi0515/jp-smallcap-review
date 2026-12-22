@@ -13,6 +13,7 @@ from jpsc.notify.rules import judge
 from jpsc.screening.run import STRATEGIES, UserResolveError, resolve_user_id
 
 WATCHING = ("holding", "planned")
+NAME_CHUNK = 200
 VOLUME_DAYS = 21  # 直近 21 営業日（その日を含む）
 
 
@@ -128,6 +129,22 @@ def load_candidates(supabase: Any, user_id: str, date: str) -> dict[str, Any]:
     return {"today": _codes_on(supabase, user_id, date), "previous": previous}
 
 
+def load_names(supabase: Any, codes: list[str]) -> dict[str, str]:
+    """銘柄コードから会社名を引く。候補が多い日でも読み切れるよう、コードを分けて読む。"""
+    out: dict[str, str] = {}
+    for i in range(0, len(codes), NAME_CHUNK):
+        rows = (
+            supabase.table("stocks")
+            .select("code,name")
+            .in_("code", codes[i : i + NAME_CHUNK])
+            .execute()
+            .data
+            or []
+        )
+        out.update({r["code"]: r["name"] for r in rows if r.get("name")})
+    return out
+
+
 def save_notifications(supabase: Any, user_id: str, date: str, items: list[dict[str, Any]]) -> int:
     """同じ dedupe_key が既にあれば何もせず、新しく保存した件数を返す。"""
     if not items:
@@ -151,13 +168,17 @@ def run(supabase: Any, date: str) -> int:
     rules = load_rules(supabase, user_id)
     plans = load_plans(supabase, user_id, date)
     codes = [p["code"] for p in plans]
+    candidates = load_candidates(supabase, user_id, date)
+    cand_codes = sorted({c for s in STRATEGIES for c in candidates["today"].get(s, [])})
+    if cand_codes:
+        candidates = {**candidates, "names": load_names(supabase, cand_codes)}
     items = judge(
         date,
         rules,
         plans,
         load_volumes(supabase, codes, date),
         load_kiyohara_levels(supabase, codes, date),
-        load_candidates(supabase, user_id, date),
+        candidates,
     )
     created = save_notifications(supabase, user_id, date, items)
     print(f"通知を {created} 件作りました")
