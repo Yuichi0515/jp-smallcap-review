@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { HomeHeader } from "./home-header";
 
 export const metadata: Metadata = {
   title: "小型株の観察と検証",
@@ -9,7 +10,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ja">
-      <body>{children}</body>
+      <body>
+        <HomeHeader />
+        {children}
+      </body>
     </html>
   );
 }
