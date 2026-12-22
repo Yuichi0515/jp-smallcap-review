@@ -24,3 +24,20 @@ export function findVersion(
   if (version === null) return null;
   return versions.find((v) => v.version === version) ?? null;
 }
+
+/**
+ * 画面で選ぶ版を決める。version の指定があればその版（無ければ null）。
+ * 指定が無いときは有効な版、無ければ最新の版、版が 1 つも無ければ null。
+ */
+export function pickVersion(
+  versions: readonly ConditionVersion[],
+  version: number | null,
+): ConditionVersion | null {
+  if (version !== null) return findVersion(versions, version);
+  const active = versions.find((x) => x.isActive);
+  if (active) return active;
+  return versions.reduce<ConditionVersion | null>(
+    (best, x) => (best === null || x.version > best.version ? x : best),
+    null,
+  );
+}
