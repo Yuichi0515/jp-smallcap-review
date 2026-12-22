@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requestBacktest } from "@/lib/backtest/request";
 import { parseStrategy } from "@/lib/candidates/load";
 import { createClient } from "@/lib/supabase/server";
 import { loadConditionVersions } from "@/lib/tuning/data";
@@ -35,6 +36,25 @@ export async function saveTuning(
   if (!saved.ok) return { errors: {}, message: saved.error };
   revalidatePath("/tuning");
   redirect(`/tuning?strategy=${strategy}&version=${saved.version}`);
+}
+
+/** 選んだ版を写して、過去検証を依頼する。入力の検証は requestBacktest が行う。 */
+export async function runBacktest(
+  _prev: TuningFormState,
+  formData: FormData,
+): Promise<TuningFormState> {
+  const str = (k: string) => String(formData.get(k) ?? "");
+  const supabase = await createClient();
+  const r = await requestBacktest(supabase, {
+    conditionId: str("condition_id"),
+    trainFrom: str("train_from"),
+    trainTo: str("train_to"),
+    testFrom: str("test_from"),
+    testTo: str("test_to"),
+  });
+  if (!r.ok) return { errors: {}, message: r.error };
+  revalidatePath("/tuning");
+  return { errors: {}, message: "過去検証を依頼しました" };
 }
 
 /** 選んだ版を有効にして、一覧を読み直す。 */

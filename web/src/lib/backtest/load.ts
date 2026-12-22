@@ -81,6 +81,23 @@ export async function loadBacktests(
     }));
 }
 
+/** metrics_daily にある最初と最後の日付。データが無ければ null。 */
+export async function loadMetricRange(
+  supabase: SupabaseClient,
+): Promise<{ first: string; last: string } | null> {
+  const edge = async (ascending: boolean) => {
+    const res = await supabase
+      .from("metrics_daily")
+      .select("metric_date")
+      .order("metric_date", { ascending })
+      .limit(1);
+    if (res.error) throw new Error(`指標の期間を読めませんでした: ${res.error.message}`);
+    return (res.data?.[0] as { metric_date: string } | undefined)?.metric_date ?? null;
+  };
+  const [first, last] = await Promise.all([edge(true), edge(false)]);
+  return first && last ? { first, last } : null;
+}
+
 export type FormatKind = "percent" | "rate";
 
 /** 表示用に整える。percent は小数 1 桁で符号つき、rate（勝率）は整数の %、null は「—」。 */
