@@ -26,6 +26,7 @@ _EPSILON = 1e-9
 _DIGITS = 6
 _HOLDING_ONLY = "holding"
 _WATCHING = ("holding", "planned")
+_MAX_BODY_CODES = 20  # FCM の 1 通の上限（4KB）を超えないよう、本文に出す銘柄数を絞る
 
 
 def merge_rules(rules: str | Mapping[str, Mapping[str, Any]] | None) -> dict[str, dict[str, Any]]:
@@ -166,7 +167,15 @@ def _new_candidate(candidates: Mapping[str, Any] | None, day: Date, cfg):
     if count == 0:
         return None
     labels = {"kiyohara": "清原流", "endo": "遠藤流"}
-    body = " / ".join(f"{labels[s]}: {', '.join(new[s])}" for s in ("kiyohara", "endo") if new[s])
+    names = candidates.get("names") or {}
+    parts = []
+    for s in ("kiyohara", "endo"):
+        if not new[s]:
+            continue
+        shown = ", ".join(names.get(c) or c for c in new[s][:_MAX_BODY_CODES])
+        rest = len(new[s]) - _MAX_BODY_CODES
+        parts.append(f"{labels[s]}: {shown}" + (f" ほか {rest} 銘柄" if rest > 0 else ""))
+    body = " / ".join(parts)
     return _item("new_candidate", None, day, cfg, f"新規候補 {count} 銘柄", body, new)
 
 
