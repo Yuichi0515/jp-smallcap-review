@@ -6,7 +6,7 @@ import { formatScore } from "@/lib/candidates/format";
 import { parseStrategy, STRATEGIES, STRATEGY_LABELS } from "@/lib/candidates/load";
 import { createClient } from "@/lib/supabase/server";
 import { loadConditionVersions, loadPreviewData } from "@/lib/tuning/data";
-import { findVersion, formatDateTime, parseVersion } from "@/lib/tuning/format";
+import { formatDateTime, parseVersion, pickVersion } from "@/lib/tuning/format";
 import { previewChange } from "@/lib/tuning/preview";
 import { ActivateButton, BacktestForm, TuningForm } from "./tuning-form";
 
@@ -20,7 +20,7 @@ export default async function TuningPage({
   const strategy = parseStrategy(sp.strategy);
   const supabase = await createClient();
   const versions = await loadConditionVersions(supabase, strategy);
-  const selected = findVersion(versions, parseVersion(sp.version));
+  const selected = pickVersion(versions, parseVersion(sp.version));
   const active = versions.find((v) => v.isActive) ?? null;
 
   let preview: ReturnType<typeof previewChange> | null = null;
@@ -38,16 +38,20 @@ export default async function TuningPage({
 
   return (
     <main>
-      <h1>チューニング</h1>
+      <h1>チューニング（{STRATEGY_LABELS[strategy]}）</h1>
       <nav aria-label="戦略">
         {STRATEGIES.map((s) => (
           <Link
             key={s}
             href={`/tuning?strategy=${s}`}
             aria-current={s === strategy ? "page" : undefined}
-            style={{ marginRight: "1rem", fontWeight: s === strategy ? "bold" : "normal" }}
+            style={{
+              marginRight: "1rem",
+              fontWeight: s === strategy ? "bold" : "normal",
+              textDecoration: s === strategy ? "none" : "underline",
+            }}
           >
-            {STRATEGY_LABELS[s]}
+            {s === strategy ? `▶ ${STRATEGY_LABELS[s]}` : STRATEGY_LABELS[s]}
           </Link>
         ))}
       </nav>
@@ -59,6 +63,7 @@ export default async function TuningPage({
             <tr>
               <th>版</th>
               <th>有効</th>
+              <th>表示</th>
               <th>メモ</th>
               <th>作成日時</th>
               <th>プレビュー</th>
@@ -69,6 +74,7 @@ export default async function TuningPage({
               <tr key={v.id}>
                 <td>v{v.version}</td>
                 <td>{v.isActive ? "有効" : "-"}</td>
+                <td>{selected?.version === v.version ? "表示中" : "-"}</td>
                 <td>{v.note ?? "-"}</td>
                 <td>{formatDateTime(v.createdAt)}</td>
                 <td>
