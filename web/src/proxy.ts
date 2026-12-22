@@ -22,13 +22,13 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // getUser はトークンを Supabase Auth で検証する（cookie の中身をそのまま信じない）
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims はトークンの署名を検証する（非対称鍵なら手元で、対称鍵なら Auth に問い合わせる）。
+  // getSession は署名を検証しないので判定に使わない。
+  const { data, error } = await supabase.auth.getClaims();
+  const loggedIn = !error && data !== null;
 
   const { pathname, search } = request.nextUrl;
-  const to = decideRedirect(pathname, search, user !== null);
+  const to = decideRedirect(pathname, search, loggedIn);
   if (to) {
     const redirect = NextResponse.redirect(new URL(to, request.url));
     for (const c of response.cookies.getAll()) redirect.cookies.set(c);

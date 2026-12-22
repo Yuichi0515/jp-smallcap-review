@@ -117,7 +117,54 @@ describe("loadHome", () => {
   });
 
   it("読み込みに失敗したら例外にする", async () => {
-    const client = fakeSupabase({ plans: [{ data: null, error: { message: "boom" } }] });
+    const client = fakeSupabase({
+      plans: [{ data: null, error: { message: "boom" } }],
+      candidates: [{ data: [], error: null }],
+    });
     await expect(loadHome(client)).rejects.toThrow("boom");
+  });
+
+  /** from() の呼ばれた順を記録し、指定した回の plans だけ門が開くまで待たせる偽物。 */
+  function gatedSupabase(events: string[], gatedPlansCall: number, holdingCodes: string[]) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let planCalls = 0;
+    const client = {
+      from(table: string) {
+        events.push(`start:${table}`);
+        const isGated = table === "plans" && ++planCalls === gatedPlansCall;
+        const data =
+          table === "plans" && planCalls === 1
+            ? holdingCodes.map((code) => ({ code, budget_jpy: 1000 }))
+            : [];
+        const q: Record<string, unknown> = {
+          then: (res: (v: unknown) => unknown) =>
+            (isGated ? gate : Promise.resolve()).then(() => ({ data, error: null })).then(res),
+        };
+        for (const op of ["select", "eq", "in", "order", "limit"]) q[op] = () => q;
+        return q;
+      },
+    };
+    return { client: client as unknown as SupabaseClient, release };
+  }
+
+  it("保有の読み込みが終わる前に、候補の読み込みが始まる", async () => {
+    const events: string[] = [];
+    const { client, release } = gatedSupabase(events, 1, []);
+    const p = loadHome(client);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toEqual(["start:plans", "start:candidates"]);
+    release();
+    await p;
+  });
+
+  it("保有の中の計画と日足は同時に読み始める", async () => {
+    const events: string[] = [];
+    const { client, release } = gatedSupabase(events, 2, ["1111"]);
+    const p = loadHome(client);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(events).toContain("start:daily_prices");
+    release();
+    await p;
   });
 });

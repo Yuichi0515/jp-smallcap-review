@@ -65,26 +65,26 @@ export function buildHoldingRows(
   });
 }
 
-/** ホームに出す資金・保有・今日の候補数を読む。 */
-export async function loadHome(supabase: SupabaseClient): Promise<HomeData> {
+/** 保有と、その損切りライン・現在値を読む。計画と日足は同時に読む。 */
+async function loadHoldingPart(supabase: SupabaseClient) {
   const holdings = await loadHoldings(supabase);
-  const used = holdings.reduce((s, h) => s + h.avg_cost * h.qty, 0);
   const codes = holdings.map((h) => h.code);
-
   let rows: HoldingRow[] = [];
   if (codes.length > 0) {
-    const plansRes = await supabase
-      .from("plans")
-      .select("code, entry_price, stop_loss_pct, target_price")
-      .eq("status", "holding")
-      .in("code", codes);
+    const [plansRes, pricesRes] = await Promise.all([
+      supabase
+        .from("plans")
+        .select("code, entry_price, stop_loss_pct, target_price")
+        .eq("status", "holding")
+        .in("code", codes),
+      supabase
+        .from("daily_prices")
+        .select("code, close")
+        .in("code", codes)
+        .order("trade_date", { ascending: false })
+        .limit(codes.length * 5),
+    ]);
     if (plansRes.error) throw new Error(`計画を読めませんでした: ${plansRes.error.message}`);
-    const pricesRes = await supabase
-      .from("daily_prices")
-      .select("code, close")
-      .in("code", codes)
-      .order("trade_date", { ascending: false })
-      .limit(codes.length * 5);
     if (pricesRes.error) throw new Error(`株価を読めませんでした: ${pricesRes.error.message}`);
     rows = buildHoldingRows(
       holdings.map((h) => ({ code: h.code, amount: h.avg_cost * h.qty })),
@@ -92,7 +92,11 @@ export async function loadHome(supabase: SupabaseClient): Promise<HomeData> {
       (pricesRes.data ?? []) as unknown as RawPrice[],
     );
   }
+  return { holdings, rows };
+}
 
+/** 最新の実行日と、その日の候補数を読む。 */
+async function loadCandidatePart(supabase: SupabaseClient) {
   const latest = await supabase
     .from("candidates")
     .select("run_date")
@@ -110,6 +114,16 @@ export async function loadHome(supabase: SupabaseClient): Promise<HomeData> {
     if (cnt.error) throw new Error(`候補の数を読めませんでした: ${cnt.error.message}`);
     candidateCount = cnt.count ?? 0;
   }
+  return { runDate, candidateCount };
+}
+
+/** ホームに出す資金・保有・今日の候補数を読む。保有と候補は同時に読み始める。 */
+export async function loadHome(supabase: SupabaseClient): Promise<HomeData> {
+  const [{ holdings, rows }, { runDate, candidateCount }] = await Promise.all([
+    loadHoldingPart(supabase),
+    loadCandidatePart(supabase),
+  ]);
+  const used = holdings.reduce((s, h) => s + h.avg_cost * h.qty, 0);
 
   return {
     capital: PLAN_DEFAULTS.capital,
