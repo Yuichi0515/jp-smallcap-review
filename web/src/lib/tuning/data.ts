@@ -98,6 +98,26 @@ async function countPriceDays(
   return res.count ?? 0;
 }
 
+export const COUNT_CONCURRENCY = 20;
+
+/** items を最大 limit 件まで同時に処理し、結果を入力と同じ順で返す。1 件でも失敗したらその例外を投げる。 */
+export async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /**
  * 最新営業日の metrics_daily を全件読み、market、close、price_days を付ける。
  * price_days は price_days 以外のユニバース条件を満たす銘柄だけ数え、他は 0 にする。
@@ -116,25 +136,29 @@ export async function loadPreviewData(
   const metricDate = (latest.data?.[0] as { metric_date: string } | undefined)?.metric_date ?? null;
   if (!metricDate) return { metricDate: null, rows: [] };
 
-  const metrics = await fetchAll(
-    () => supabase.from("metrics_daily").select("*").eq("metric_date", metricDate).order("code"),
-    "指標",
-  );
-  const stocks = await fetchAll(
-    () => supabase.from("stocks").select("code, market").order("code"),
-    "銘柄",
-  );
-  const prices = await fetchAll(
-    () =>
-      supabase.from("daily_prices").select("code, close").eq("trade_date", metricDate).order("code"),
-    "終値",
-  );
+  const [metrics, stocks, prices] = await Promise.all([
+    fetchAll(
+      () => supabase.from("metrics_daily").select("*").eq("metric_date", metricDate).order("code"),
+      "指標",
+    ),
+    fetchAll(() => supabase.from("stocks").select("code, market").order("code"), "銘柄"),
+    fetchAll(
+      () =>
+        supabase
+          .from("daily_prices")
+          .select("code, close")
+          .eq("trade_date", metricDate)
+          .order("code"),
+      "終値",
+    ),
+  ]);
   const market = new Map(stocks.map((s) => [String(s.code), (s.market as string | null) ?? null]));
   const close = new Map(prices.map((p) => [String(p.code), num(p.close)]));
   // 日足の本数の条件だけ外して、残りのユニバース条件を判定する
   const universe = { ...mergeParams(params).universe, min_price_days: 0 };
 
   const rows: StockRow[] = [];
+  const countTargets: StockRow[] = [];
   for (const m of metrics) {
     const code = String(m.code);
     const row: StockRow = {
@@ -146,10 +170,14 @@ export async function loadPreviewData(
       flags: Array.isArray(m.flags) ? (m.flags as string[]) : [],
     };
     for (const f of NUMERIC_FIELDS) row[f] = num(m[f]);
-    if (exclusionReason(row, universe) === null) {
-      row.price_days = await countPriceDays(supabase, code, metricDate);
-    }
+    if (exclusionReason(row, universe) === null) countTargets.push(row);
     rows.push(row);
   }
+  const counts = await mapLimit(countTargets, COUNT_CONCURRENCY, (r) =>
+    countPriceDays(supabase, r.code, metricDate),
+  );
+  countTargets.forEach((r, i) => {
+    r.price_days = counts[i];
+  });
   return { metricDate, rows };
 }

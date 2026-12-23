@@ -14,11 +14,14 @@ export default async function ProposalsPage({
   searchParams?: Promise<{ month?: string | string[] }>;
 }) {
   const supabase = await createClient();
-  const proposals = await loadProposals(supabase);
   const now = new Date();
   const param = (await searchParams)?.month;
   const selected = isMonth(param) ? param : defaultMonth(now);
-  const summary = buildMonthlySummary(await loadMonthlySummaryInput(supabase, selected));
+  const [proposals, summaryInput] = await Promise.all([
+    loadProposals(supabase),
+    loadMonthlySummaryInput(supabase, selected),
+  ]);
+  const summary = buildMonthlySummary(summaryInput);
   const month = now.toISOString().slice(0, 7);
 
   return (

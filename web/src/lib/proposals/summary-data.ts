@@ -33,53 +33,57 @@ export async function loadMonthlySummaryInput(
 ): Promise<MonthlySummaryInput> {
   const { start, end } = monthRange(month);
 
-  const cand = await supabase
-    .from("candidates")
-    .select("run_date, code, strategy, condition_id")
-    .gte("run_date", start)
-    .lte("run_date", end)
-    .order("run_date", { ascending: true });
-  if (cand.error) fail("候補", cand.error.message);
-  const candRows = (cand.data ?? []) as unknown as {
-    run_date: string;
-    code: string;
-    strategy: Strategy;
-    condition_id: string | null;
-  }[];
+  const loadCandidatesWithCloses = async () => {
+    const cand = await supabase
+      .from("candidates")
+      .select("run_date, code, strategy, condition_id")
+      .gte("run_date", start)
+      .lte("run_date", end)
+      .order("run_date", { ascending: true });
+    if (cand.error) fail("候補", cand.error.message);
+    const candRows = (cand.data ?? []) as unknown as {
+      run_date: string;
+      code: string;
+      strategy: Strategy;
+      condition_id: string | null;
+    }[];
 
-  // 終値は候補の銘柄だけ、月の初日以降を営業日順に読む（1000 件ずつ）。
-  const codes = [...new Set(candRows.map((c) => c.code))];
-  const byCode = new Map<string, { date: string; close: number | null }[]>();
-  if (codes.length > 0) {
-    for (let from = 0; ; from += PAGE) {
-      const res = await supabase
-        .from("daily_prices")
-        .select("code, trade_date, close")
-        .in("code", codes)
-        .gte("trade_date", start)
-        .order("code", { ascending: true })
-        .order("trade_date", { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (res.error) fail("終値", res.error.message);
-      const rows = (res.data ?? []) as unknown as Price[];
-      for (const r of rows) {
-        const list = byCode.get(r.code) ?? [];
-        list.push({ date: r.trade_date, close: r.close === null ? null : Number(r.close) });
-        byCode.set(r.code, list);
+    // 終値は候補の銘柄だけ、月の初日以降を営業日順に読む（1000 件ずつ）。
+    const codes = [...new Set(candRows.map((c) => c.code))];
+    const byCode = new Map<string, { date: string; close: number | null }[]>();
+    if (codes.length > 0) {
+      for (let from = 0; ; from += PAGE) {
+        const res = await supabase
+          .from("daily_prices")
+          .select("code, trade_date, close")
+          .in("code", codes)
+          .gte("trade_date", start)
+          .order("code", { ascending: true })
+          .order("trade_date", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (res.error) fail("終値", res.error.message);
+        const rows = (res.data ?? []) as unknown as Price[];
+        for (const r of rows) {
+          const list = byCode.get(r.code) ?? [];
+          list.push({ date: r.trade_date, close: r.close === null ? null : Number(r.close) });
+          byCode.set(r.code, list);
+        }
+        if (rows.length < PAGE) break;
       }
-      if (rows.length < PAGE) break;
     }
-  }
+    return { candRows, byCode };
+  };
 
-  const fc = await supabase
-    .from("forecasts")
-    .select("verdict")
-    .gte("due_date", start)
-    .lte("due_date", end);
+  const [{ candRows, byCode }, fc, hyp, cond] = await Promise.all([
+    loadCandidatesWithCloses(),
+    supabase.from("forecasts").select("verdict").gte("due_date", start).lte("due_date", end),
+    supabase.from("hypotheses").select("status"),
+    supabase.from("screening_conditions").select("id, strategy, version, params, is_active"),
+  ]);
   if (fc.error) fail("見通し", fc.error.message);
-
-  const hyp = await supabase.from("hypotheses").select("status");
   if (hyp.error) fail("仮説", hyp.error.message);
+  if (cond.error) fail("条件", cond.error.message);
+
   const hypothesisCounts = Object.fromEntries(HYPOTHESIS_STATUSES.map((s) => [s, 0])) as Record<
     HypothesisStatus,
     number
@@ -87,11 +91,6 @@ export async function loadMonthlySummaryInput(
   for (const h of (hyp.data ?? []) as unknown as { status: HypothesisStatus }[]) {
     if (h.status in hypothesisCounts) hypothesisCounts[h.status] += 1;
   }
-
-  const cond = await supabase
-    .from("screening_conditions")
-    .select("id, strategy, version, params, is_active");
-  if (cond.error) fail("条件", cond.error.message);
 
   return {
     month,

@@ -141,4 +141,86 @@ describe("loadPreviewData", () => {
     const { client } = fake({ metrics_daily: [{ error: { message: "boom" } }] });
     await expect(loadPreviewData(client)).rejects.toThrow("boom");
   });
+
+  /** 日足の本数の問い合わせ（head）の同時数を数える偽の Supabase。 */
+  function countingClient(codes: string[], failCode?: string) {
+    const stat = { inFlight: 0, max: 0 };
+    const client = {
+      from(table: string) {
+        let head = false;
+        let code = "";
+        let metricDateQuery = false;
+        const q: Record<string, unknown> = {
+          select: (_c: string, opts?: { head?: boolean }) => {
+            head = opts?.head === true;
+            return q;
+          },
+          eq: (col: string, v: string) => {
+            if (col === "code") code = v;
+            return q;
+          },
+          lte: () => q,
+          order: () => q,
+          limit: () => {
+            metricDateQuery = true;
+            return q;
+          },
+          range: () => q,
+          then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
+            let result: Record<string, unknown>;
+            if (table === "metrics_daily" && metricDateQuery) {
+              result = { data: [{ metric_date: "2026-12-10" }], error: null };
+            } else if (table === "metrics_daily") {
+              result = {
+                data: codes.map((c) => ({
+                  code: c,
+                  market_cap: "5000000000",
+                  avg_turnover_20d: "50000000",
+                  pbr: "1.2",
+                  net_cash_ratio: "0.6",
+                  flags: [],
+                })),
+                error: null,
+              };
+            } else if (table === "daily_prices" && head) {
+              stat.inFlight += 1;
+              stat.max = Math.max(stat.max, stat.inFlight);
+              return new Promise((r) => setTimeout(r, 1))
+                .then(() => {
+                  stat.inFlight -= 1;
+                  return code === failCode
+                    ? { error: { message: "late" }, count: null }
+                    : { error: null, count: Number(code) };
+                })
+                .then(res, rej);
+            } else if (table === "stocks") {
+              result = { data: codes.map((c) => ({ code: c, market: "グロース" })), error: null };
+            } else if (table === "daily_prices") {
+              result = { data: codes.map((c) => ({ code: c, close: "500" })), error: null };
+            } else {
+              result = { data: [], error: null };
+            }
+            return Promise.resolve(result).then(res, rej);
+          },
+        };
+        return q;
+      },
+    };
+    return { client: client as unknown as SupabaseClient, stat };
+  }
+
+  it("日足の本数の問い合わせは最大 20 件まで同時に行い、45 件すべてが正しい銘柄に入る", async () => {
+    const codes = Array.from({ length: 45 }, (_, i) => String(1000 + i));
+    const { client, stat } = countingClient(codes);
+    const { rows } = await loadPreviewData(client);
+    expect(stat.max).toBe(20);
+    expect(rows.map((r) => r.code)).toEqual(codes);
+    expect(rows.map((r) => r.price_days)).toEqual(codes.map(Number));
+  });
+
+  it("本数の読み込みが 1 件でも失敗したら、今と同じ文面の例外になる", async () => {
+    const codes = Array.from({ length: 30 }, (_, i) => String(1000 + i));
+    const { client } = countingClient(codes, "1025");
+    await expect(loadPreviewData(client)).rejects.toThrow("日足の本数を読めませんでした: late");
+  });
 });
