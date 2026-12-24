@@ -95,7 +95,7 @@ describe("requestBacktest", () => {
 
 describe("defaultPeriods", () => {
   it("暦日で半分に分ける（偶数日）", () => {
-    expect(defaultPeriods("2026-01-01", "2026-01-10")).toEqual({
+    expect(defaultPeriods("2026-01-01", "2026-01-10", "2026-02-01")).toEqual({
       trainFrom: "2026-01-01",
       trainTo: "2026-01-05",
       testFrom: "2026-01-06",
@@ -103,7 +103,23 @@ describe("defaultPeriods", () => {
     });
   });
   it("奇数日なら前半を 1 日多くする", () => {
-    const p = defaultPeriods("2026-01-01", "2026-01-11");
+    const p = defaultPeriods("2026-01-01", "2026-01-11", "2026-02-01")!;
     expect([p.trainTo, p.testFrom]).toEqual(["2026-01-06", "2026-01-07"]);
+  });
+  it("指標の最新の日が今日なら、確認用の終了日は今日の前日にする", () => {
+    const p = defaultPeriods("2026-09-16", "2026-12-24", "2026-12-24")!;
+    expect(p.testTo).toBe("2026-12-23");
+  });
+  it("指標の最新の日が今日より前なら、そのまま使う", () => {
+    const p = defaultPeriods("2026-09-16", "2026-12-22", "2026-12-24")!;
+    expect(p.testTo).toBe("2026-12-22");
+  });
+  it("終了日が開始日より前になるときは null を返す", () => {
+    expect(defaultPeriods("2026-12-24", "2026-12-24", "2026-12-24")).toBeNull();
+    expect(defaultPeriods("2026-12-25", "2026-12-25", "2026-12-24")).toBeNull();
+  });
+  it("初期値は検証を通る", () => {
+    const p = defaultPeriods("2026-09-16", "2026-12-24", "2026-12-24")!;
+    expect(validatePeriods(p, "2026-12-24")).toBeNull();
   });
 });

@@ -48,21 +48,37 @@ export function validatePeriods(input: BacktestPeriods, today: string = todayIso
   return null;
 }
 
-/** 指標がある期間を、暦日で半分に分けた初期値を返す。前半が調整用、後半が確認用。 */
-export function defaultPeriods(firstMetricDate: string, lastMetricDate: string): BacktestPeriods {
+/** 日本時間の今日（YYYY-MM-DD）。 */
+function todayJst(): string {
+  return new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * 指標がある期間を、暦日で半分に分けた初期値を返す。前半が調整用、後半が確認用。
+ * 終了日は「指標の最新の日」と「今日の前日」の早い方にする（今日は日本時間の YYYY-MM-DD）。
+ * 2 日に分けられないときは null を返す。
+ */
+export function defaultPeriods(
+  firstMetricDate: string,
+  lastMetricDate: string,
+  today: string = todayJst(),
+): BacktestPeriods | null {
   const first = parseDate(firstMetricDate);
   const last = parseDate(lastMetricDate);
-  if (first === null || last === null || first > last) {
+  const todayMs = parseDate(today);
+  if (first === null || last === null || todayMs === null || first > last) {
     throw new Error("指標の期間が正しくありません");
   }
-  const days = Math.round((last - first) / DAY_MS) + 1;
+  const endMs = Math.min(last, todayMs - DAY_MS);
+  const days = Math.round((endMs - first) / DAY_MS) + 1;
+  if (days < 2) return null;
   // 奇数日なら前半を 1 日多くする。
   const trainDays = days - Math.floor(days / 2);
   return {
     trainFrom: firstMetricDate,
     trainTo: isoDate(first + (trainDays - 1) * DAY_MS),
     testFrom: isoDate(first + trainDays * DAY_MS),
-    testTo: lastMetricDate,
+    testTo: isoDate(endMs),
   };
 }
 
