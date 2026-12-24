@@ -6,9 +6,7 @@ describe("stockLabel", () => {
     expect(stockLabel("テスト工業", "1111")).toBe("テスト工業");
   });
 
-  it("会社名が null か空文字なら「1111」を返す", () => {
-    expect(stockLabel(null, "1111")).toBe("1111");
-    expect(stockLabel("", "1111")).toBe("1111");
-    expect(stockLabel(undefined, "1111")).toBe("1111");
+  it.each([null, undefined, "", "  "])("会社名が無い（%j）ときはコード「1111」を返す", (name) => {
+    expect(stockLabel(name, "1111")).toBe("1111");
   });
 });
