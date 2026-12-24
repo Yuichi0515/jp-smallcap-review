@@ -171,10 +171,20 @@ def execute(supabase: Any, bt: dict[str, Any]) -> dict[str, Any]:
     end = (dt.date.fromisoformat(bt["test_to"]) + dt.timedelta(days=CLOSE_MARGIN_DAYS)).isoformat()
     closes = load_closes(supabase, codes, start, end)
     topix = load_topix(supabase, start, end)
+    calendar = business_calendar(days, topix)
     return {
-        "train": run_backtest(train, params, strategy, closes, topix),
-        "test": run_backtest(test, params, strategy, closes, topix),
+        "train": run_backtest(train, params, strategy, closes, topix, calendar),
+        "test": run_backtest(test, params, strategy, closes, topix, calendar),
     }
+
+
+def business_calendar(days: list[tuple], topix: dict[str, float]) -> list[str]:
+    """N 営業日後を数えるための営業日の一覧。指標がある日と、TOPIX がある日（期間の後も含む）を合わせる。
+
+    調整用の終わり近くの候補は確認用の期間の値動きで、確認用の終わり近くの候補は
+    その後の値動きで、N 営業日後まで数えられる。
+    """
+    return sorted({d for d, _ in days} | set(topix))
 
 
 def _version(supabase: Any, condition_id: str | None) -> int | None:
