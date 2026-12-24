@@ -7,7 +7,8 @@ import bisect
 import datetime as dt
 import os
 import sys
-from collections import defaultdict
+import time
+from collections.abc import Callable
 from typing import Any
 
 from jpsc.backtest.engine import run_backtest
@@ -25,6 +26,8 @@ JST = dt.timezone(dt.timedelta(hours=9))
 BUSY_FROM, BUSY_TO = dt.time(18, 0), dt.time(20, 0)  # 日次処理の時間（日本時間）
 BUSY_MESSAGE = "日次処理の時間のため、あとで処理します"
 CLOSE_MARGIN_DAYS = 50  # test_to の 30 営業日後までを含める暦日の余裕
+READ_ATTEMPTS = 3  # 1 回の問い合わせの試行回数
+READ_RETRY_WAIT_SEC = 2.0
 NO_METRICS = "この期間の指標がありません。過去の指標を計算してください"
 
 
@@ -41,49 +44,78 @@ class _PriceDays:
 
     def count(self, code: str, date: str) -> int:
         if code not in self._dates:
-            rows = _fetch_all(
-                lambda: (
-                    self.supabase.table("daily_prices")
-                    .select("trade_date")
-                    .eq("code", code)
-                    .lte("trade_date", self.end)
-                    .order("trade_date")
+            rows = _retry(
+                lambda: _fetch_all(
+                    lambda: (
+                        self.supabase.table("daily_prices")
+                        .select("trade_date")
+                        .eq("code", code)
+                        .lte("trade_date", self.end)
+                        .order("trade_date")
+                    )
                 )
             )
             self._dates[code] = [r["trade_date"] for r in rows]
         return bisect.bisect_right(self._dates[code], date)
 
 
+def _retry(fn: Callable[[], Any]) -> Any:
+    """一時的な通信エラーや時間切れに備えて、3 回まで待って再試行する。"""
+    for attempt in range(1, READ_ATTEMPTS + 1):
+        try:
+            return fn()
+        except Exception:  # 通信の切断や時間切れは再試行する
+            if attempt == READ_ATTEMPTS:
+                raise
+            time.sleep(READ_RETRY_WAIT_SEC * attempt)
+
+
+def _has_metrics(supabase: Any, date: str) -> bool:
+    res = supabase.table("metrics_daily").select("code").eq("metric_date", date).limit(1).execute()
+    return bool(res.data)
+
+
 def load_days(supabase: Any, start: str, end: str, params: dict[str, Any]) -> list[tuple]:
-    """start〜end の営業日ごとに、market、close、price_days を付けた行を古い順に返す。"""
-    metrics = _fetch_all(
-        lambda: (
-            supabase.table("metrics_daily")
-            .select("*")
-            .gte("metric_date", start)
-            .lte("metric_date", end)
-            .order("metric_date")
-            .order("code")
+    """start〜end の営業日ごとに、market、close、price_days を付けた行を古い順に返す。
+
+    1 回の問い合わせを軽くするため、日付を 1 日ずつ `.eq` で読む。
+    """
+    by_date: dict[str, list[dict[str, Any]]] = {}
+    day, last = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+    while day <= last:
+        date = day.isoformat()
+        day += dt.timedelta(days=1)
+        if not _retry(lambda date=date: _has_metrics(supabase, date)):
+            continue
+        by_date[date] = _retry(
+            lambda date=date: _fetch_all(
+                lambda: (
+                    supabase.table("metrics_daily")
+                    .select("*")
+                    .eq("metric_date", date)
+                    .order("code")
+                )
+            )
         )
-    )
-    by_date: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for m in metrics:
-        by_date[m["metric_date"]].append(m)
     if not by_date:
         return []
-    stocks = _fetch_all(lambda: supabase.table("stocks").select("code,market").order("code"))
-    market = {s["code"]: s.get("market") for s in stocks}
-    prices = _fetch_all(
-        lambda: (
-            supabase.table("daily_prices")
-            .select("trade_date,code,close")
-            .gte("trade_date", min(by_date))
-            .lte("trade_date", max(by_date))
-            .order("trade_date")
-            .order("code")
-        )
+    stocks = _retry(
+        lambda: _fetch_all(lambda: supabase.table("stocks").select("code,market").order("code"))
     )
-    close = {(p["trade_date"], p["code"]): p.get("close") for p in prices}
+    market = {s["code"]: s.get("market") for s in stocks}
+    close: dict[tuple[str, str], Any] = {}
+    for date in by_date:
+        prices = _retry(
+            lambda date=date: _fetch_all(
+                lambda: (
+                    supabase.table("daily_prices")
+                    .select("code,close")
+                    .eq("trade_date", date)
+                    .order("code")
+                )
+            )
+        )
+        close.update({(date, p["code"]): p.get("close") for p in prices})
     # price_days 以外の条件を満たす銘柄だけ本数を数える（load_metrics と同じ考え方）
     universe = {**merge_params(params)["universe"], "min_price_days": 0}
     counter = _PriceDays(supabase, max(by_date))
@@ -203,6 +235,7 @@ def process(supabase: Any, bt: dict[str, Any], date: str) -> tuple[bool, int]:
     except Exception as e:  # noqa: BLE001 失敗は記録して次の依頼へ
         error = str(e) if isinstance(e, NoMetricsError) else f"{type(e).__name__}: {str(e)[:200]}"
         update = {"status": "failed", "error": error}
+        print(f"過去検証 {bt['id']}: 失敗（{error}）", file=sys.stderr)
     update["finished_at"] = dt.datetime.now(dt.UTC).isoformat()
     supabase.table("backtests").update(update).eq("id", bt["id"]).execute()
     ok = update["status"] == "done"

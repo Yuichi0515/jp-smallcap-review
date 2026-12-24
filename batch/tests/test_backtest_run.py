@@ -153,8 +153,50 @@ def test_同じ銘柄の日足は1回の実行で使い回す():
     """条件: 銘柄ごとの日足の読み込みは 1 回だけ。"""
     db = _db()
     bt_run.load_days(db, DATES[0], DATES[-1], {})
-    # 価格の一括読み込み 1 回 + 条件を満たす 1111 の日足 1 回（5 日分を使い回す）
-    assert db.reads.count("daily_prices") == 2
+    # 営業日ごとの終値 5 回 + 条件を満たす 1111 の日足 1 回（5 日分を使い回す）
+    assert db.reads.count("daily_prices") == 6
+
+
+def test_指標と終値は営業日ごとにeqで読む(monkeypatch):
+    """条件: metrics_daily と daily_prices は期間ではなく営業日ごとに .eq で読む。"""
+    seen = []
+    real = Query.execute
+
+    def spy(self):
+        seen.append((self.name, list(self.filters)))
+        return real(self)
+
+    monkeypatch.setattr(Query, "execute", spy)
+    bt_run.load_days(_db(), DATES[0], DATES[-1], {})
+    for name, key in (("metrics_daily", "metric_date"), ("daily_prices", "trade_date")):
+        day_queries = [fs for n, fs in seen if n == name and all(k != "code" for k, _, _ in fs)]
+        ops = [op for fs in day_queries for k, op, _ in fs if k == key]
+        assert ops
+        assert set(ops) == {"eq"}
+
+
+def test_一時的な失敗は3回まで再試行する(monkeypatch):
+    """条件: 1 回の問い合わせが失敗しても 3 回まで待って再試行し、3 回目も失敗したら例外。"""
+    monkeypatch.setattr(bt_run.time, "sleep", lambda _s: None)
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise ConnectionError("切断")
+        return "ok"
+
+    assert bt_run._retry(flaky) == "ok"
+    assert len(calls) == 3
+    calls.clear()
+
+    def always():
+        calls.append(1)
+        raise ConnectionError("切断")
+
+    with pytest.raises(ConnectionError):
+        bt_run._retry(always)
+    assert len(calls) == 3
 
 
 def test_候補の銘柄だけ終値を読む():
