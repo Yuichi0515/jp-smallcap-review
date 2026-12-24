@@ -156,6 +156,20 @@ def test_成功すると結果を保存してdoneにし完了を通知する(sen
     assert len(sent) == 1
 
 
+def test_失敗の理由を標準エラーにも出す(monkeypatch, capsys):
+    """条件: process は失敗したとき「過去検証 <id>: 失敗（<error>）」を標準エラーに出す。"""
+
+    def boom(supabase, bt):
+        raise RuntimeError("x" * 500)
+
+    monkeypatch.setattr(bt_run, "execute", boom)
+    db = _db([_request("b1", requested_at="2026-02-01")])
+    assert bt_run.run(db, "", now=NOW) == 1
+    err = capsys.readouterr().err
+    assert f"過去検証 b1: 失敗（RuntimeError: {'x' * 200}）" in err
+    assert "x" * 201 not in err
+
+
 def test_例外ならfailedにして次の依頼に進み終了コード1(monkeypatch):
     """条件: 例外は failed・error に型名と先頭 200 文字、次の依頼へ進み、失敗があれば 1。"""
     real = bt_run.execute
