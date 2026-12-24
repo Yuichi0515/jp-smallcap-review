@@ -31,3 +31,9 @@ export function formatReasons(reasons: unknown): string {
     })
     .join("、");
 }
+
+/** 会社名があれば会社名、無ければ（null、空、空白だけ）コードを返す。 */
+export function stockLabel(code: string, name: string | null | undefined): string {
+  const n = name?.trim();
+  return n ? n : code;
+}

@@ -22,6 +22,8 @@ export type ConditionVersion = {
 export type PreviewData = {
   metricDate: string | null;
   rows: StockRow[];
+  /** 銘柄コード → 会社名（名前が無い銘柄は入らない） */
+  names: Record<string, string>;
 };
 
 type Row = Record<string, unknown>;
@@ -134,14 +136,14 @@ export async function loadPreviewData(
     .limit(1);
   if (latest.error) throw new Error(`最新の営業日を読めませんでした: ${latest.error.message}`);
   const metricDate = (latest.data?.[0] as { metric_date: string } | undefined)?.metric_date ?? null;
-  if (!metricDate) return { metricDate: null, rows: [] };
+  if (!metricDate) return { metricDate: null, rows: [], names: {} };
 
   const [metrics, stocks, prices] = await Promise.all([
     fetchAll(
       () => supabase.from("metrics_daily").select("*").eq("metric_date", metricDate).order("code"),
       "指標",
     ),
-    fetchAll(() => supabase.from("stocks").select("code, market").order("code"), "銘柄"),
+    fetchAll(() => supabase.from("stocks").select("code, market, name").order("code"), "銘柄"),
     fetchAll(
       () =>
         supabase
@@ -153,6 +155,11 @@ export async function loadPreviewData(
     ),
   ]);
   const market = new Map(stocks.map((s) => [String(s.code), (s.market as string | null) ?? null]));
+  const names: Record<string, string> = {};
+  for (const s of stocks) {
+    const n = typeof s.name === "string" ? s.name.trim() : "";
+    if (n) names[String(s.code)] = n;
+  }
   const close = new Map(prices.map((p) => [String(p.code), num(p.close)]));
   // 日足の本数の条件だけ外して、残りのユニバース条件を判定する
   const universe = { ...mergeParams(params).universe, min_price_days: 0 };
@@ -179,5 +186,5 @@ export async function loadPreviewData(
   countTargets.forEach((r, i) => {
     r.price_days = counts[i];
   });
-  return { metricDate, rows };
+  return { metricDate, rows, names };
 }

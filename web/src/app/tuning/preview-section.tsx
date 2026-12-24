@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatScore } from "@/lib/candidates/format";
+import { formatScore, stockLabel } from "@/lib/candidates/format";
 import type { Strategy } from "@/lib/candidates/load";
 import { createClient } from "@/lib/supabase/server";
 import { type ConditionVersion, loadPreviewData } from "@/lib/tuning/data";
@@ -19,6 +19,8 @@ export async function PreviewSection({
   const data = await loadPreviewData(supabase, selected.params);
   const preview = previewChange(strategy, data.rows, selected.params, active.params);
 
+  const label = (code: string) => stockLabel(code, data.names[code]);
+
   return (
     <section>
       <h2>
@@ -27,8 +29,8 @@ export async function PreviewSection({
       <p>該当数: {preview.hitCount}</p>
       <p>
         有効な版（v{active.version}）との入れ替わり: 新しく入る{" "}
-        {preview.entered.length > 0 ? preview.entered.join(", ") : "なし"} / 外れる{" "}
-        {preview.left.length > 0 ? preview.left.join(", ") : "なし"}
+        {preview.entered.length > 0 ? preview.entered.map(label).join(", ") : "なし"} / 外れる{" "}
+        {preview.left.length > 0 ? preview.left.map(label).join(", ") : "なし"}
       </p>
       {preview.candidates.length === 0 ? (
         <p>候補はありません</p>
@@ -37,7 +39,7 @@ export async function PreviewSection({
           <thead>
             <tr>
               <th>順位</th>
-              <th>銘柄コード</th>
+              <th>銘柄</th>
               <th>スコア</th>
             </tr>
           </thead>
@@ -46,7 +48,7 @@ export async function PreviewSection({
               <tr key={c.code}>
                 <td>{i + 1}</td>
                 <td>
-                  <Link href={`/stocks/${encodeURIComponent(c.code)}`}>{c.code}</Link>
+                  <Link href={`/stocks/${encodeURIComponent(c.code)}`}>{label(c.code)}</Link>
                 </td>
                 <td>{formatScore(c.score)}</td>
               </tr>

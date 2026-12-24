@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { formatReasons, formatScore, formatYen } from "./format";
+import { formatReasons, formatScore, formatYen, stockLabel } from "./format";
+
+describe("stockLabel", () => {
+  it("会社名があれば会社名を返す", () => {
+    expect(stockLabel("1111", "テスト工業")).toBe("テスト工業");
+  });
+
+  it.each([null, undefined, "", "  "])("会社名が無い（%j）ときはコードを返す", (name) => {
+    expect(stockLabel("1111", name)).toBe("1111");
+  });
+});
 
 describe("formatYen", () => {
   it.each([

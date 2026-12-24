@@ -75,7 +75,7 @@ describe("loadPreviewData", () => {
 
   it("営業日が無ければ空", async () => {
     const { client } = fake({ metrics_daily: [{ data: [] }] });
-    expect(await loadPreviewData(client)).toEqual({ metricDate: null, rows: [] });
+    expect(await loadPreviewData(client)).toEqual({ metricDate: null, rows: [], names: {} });
   });
 
   it("market、終値、price_days を付ける。price_days は他の条件を満たす銘柄だけ数える", async () => {
@@ -87,8 +87,8 @@ describe("loadPreviewData", () => {
       stocks: [
         {
           data: [
-            { code: "1111", market: "グロース" },
-            { code: "2222", market: "グロース" },
+            { code: "1111", market: "グロース", name: "テスト工業" },
+            { code: "2222", market: "グロース", name: null },
           ],
         },
       ],
@@ -102,8 +102,10 @@ describe("loadPreviewData", () => {
         { count: 75 },
       ],
     });
-    const { metricDate, rows } = await loadPreviewData(client);
+    const { metricDate, rows, names } = await loadPreviewData(client);
     expect(metricDate).toBe("2026-12-10");
+    // 受け入れ条件: 1111「テスト工業」の会社名を引ける。名前が無い銘柄は入らない
+    expect(names).toEqual({ "1111": "テスト工業" });
     expect(rows[0]).toMatchObject({
       code: "1111",
       market: "グロース",
