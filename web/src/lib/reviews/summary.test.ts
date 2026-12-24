@@ -22,7 +22,8 @@ describe("inPeriod", () => {
 
 describe("buildSummary", () => {
   const holding: HoldingRow = {
-    code: "2222",
+    code: "1111",
+    name: "A社",
     amount: 100000,
     close: 1000,
     stop: 950,
@@ -51,8 +52,20 @@ describe("buildSummary", () => {
     });
     expect(text).toContain("2026-12-07 〜 2026-12-13");
     expect(text).toContain("様子見");
-    expect(text).toContain("- 1111 A社（検証中）: 割安");
-    expect(text).toContain("- 2222: 損切りまで 5.0%、目標まで 20.0%");
+    expect(text).toContain("- A社（検証中）: 割安");
+    expect(text).toContain("- A社: 損切りまで 5.0%、目標まで 20.0%");
+  });
+
+  it("名前が無ければコードを出す", () => {
+    const text = buildSummary({
+      periodStart: "a",
+      periodEnd: "b",
+      body: null,
+      hypotheses: [{ ...hyp("2026-12-08"), name: null }],
+      holdings: [{ ...holding, name: null }],
+    });
+    expect(text).toContain("- 1111（検証中）: 割安");
+    expect(text).toContain("- 1111: 損切りまで");
   });
 
   it("仮説・保有が無い、距離が計算できないときも文章にする", () => {
