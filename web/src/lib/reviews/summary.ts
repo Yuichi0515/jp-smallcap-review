@@ -1,4 +1,5 @@
 import type { HoldingRow } from "@/lib/home/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { STATUS_LABELS, type HypothesisStatus } from "@/lib/hypotheses/load";
 
 export type SummaryHypothesis = {
@@ -48,15 +49,14 @@ export function buildSummary(input: {
   ];
   if (input.hypotheses.length === 0) lines.push("- なし");
   for (const h of input.hypotheses) {
-    const name = h.name ? ` ${h.name}` : "";
-    lines.push(`- ${h.code}${name}（${STATUS_LABELS[h.status]}）: ${h.excerpt}`);
+    lines.push(`- ${stockLabel(h.name, h.code)}（${STATUS_LABELS[h.status]}）: ${h.excerpt}`);
   }
   lines.push("", "## 保有（損切り・目標までの距離）");
   if (input.holdings.length === 0) lines.push("- なし");
   for (const h of input.holdings) {
     const d = h.distance;
     if (!d) {
-      lines.push(`- ${h.code}: 現在値または損切りラインが無く、距離は計算できません`);
+      lines.push(`- ${stockLabel(h.name, h.code)}: 現在値または損切りラインが無く、距離は計算できません`);
       continue;
     }
     const state = d.stopBroken
@@ -67,7 +67,7 @@ export function buildSummary(input: {
           ? "（目標到達）"
           : "";
     lines.push(
-      `- ${h.code}: 損切りまで ${pct(d.stopDistance)}、目標まで ${pct(d.targetDistance)}${state}`,
+      `- ${stockLabel(h.name, h.code)}: 損切りまで ${pct(d.stopDistance)}、目標まで ${pct(d.targetDistance)}${state}`,
     );
   }
   return lines.join("\n");

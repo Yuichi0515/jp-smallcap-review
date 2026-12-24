@@ -107,6 +107,38 @@ describe("loadHome", () => {
     expect(home.holdings[1].close).toBe(450);
   });
 
+  it("計画の stocks の会社名を holdings の name にする。無ければ null", async () => {
+    const client = fakeSupabase({
+      plans: [
+        {
+          data: [
+            { code: "1111", budget_jpy: 1000 },
+            { code: "2222", budget_jpy: 1000 },
+          ],
+          error: null,
+        },
+        {
+          data: [
+            {
+              code: "1111",
+              entry_price: 1000,
+              stop_loss_pct: 20,
+              target_price: null,
+              stocks: { name: "テスト工業" },
+            },
+            { code: "2222", entry_price: 1000, stop_loss_pct: 20, target_price: null },
+          ],
+          error: null,
+        },
+      ],
+      daily_prices: [{ data: [], error: null }],
+      candidates: [{ data: [], error: null }],
+    });
+    const home = await loadHome(client);
+    expect(home.holdings[0].name).toBe("テスト工業");
+    expect(home.holdings[1].name).toBeNull();
+  });
+
   it("保有も候補も無ければ 0 件", async () => {
     const client = fakeSupabase({
       plans: [{ data: [], error: null }],

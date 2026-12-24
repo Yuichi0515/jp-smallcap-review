@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatYen } from "@/lib/candidates/format";
 import { loadHome } from "@/lib/home/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { loadUnreadCount } from "@/lib/notifications/store";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "./actions";
@@ -63,7 +64,7 @@ export default async function HomePage() {
         <table>
           <thead>
             <tr>
-              <th>銘柄コード</th>
+              <th>銘柄</th>
               <th>現在値</th>
               <th>損切りライン</th>
               <th>損切りまで</th>
@@ -95,7 +96,7 @@ export default async function HomePage() {
                   }
                 >
                   <td>
-                    <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{h.code}</Link>
+                    <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{stockLabel(h.name, h.code)}</Link>
                   </td>
                   <td>{h.close === null ? "-" : `${h.close}円`}</td>
                   <td>{h.stop === null ? "-" : `${Math.round(h.stop)}円`}</td>

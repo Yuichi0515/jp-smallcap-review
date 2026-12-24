@@ -5,6 +5,7 @@ import {
   loadHypotheses,
   STATUS_LABELS,
 } from "@/lib/hypotheses/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 
 /** 仮説の一覧。状態別に、新しい順に出す。 */
@@ -26,8 +27,7 @@ export default async function HypothesesPage() {
             <table>
               <thead>
                 <tr>
-                  <th>銘柄コード</th>
-                  <th>銘柄名</th>
+                  <th>銘柄</th>
                   <th>本文</th>
                   <th>作成日</th>
                 </tr>
@@ -36,9 +36,8 @@ export default async function HypothesesPage() {
                 {groups[s].map((h) => (
                   <tr key={h.id}>
                     <td>
-                      <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{h.code}</Link>
+                      <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{stockLabel(h.name, h.code)}</Link>
                     </td>
-                    <td>{h.name ?? "-"}</td>
                     <td>
                       <Link href={`/hypotheses/${h.id}`}>{h.excerpt}</Link>
                     </td>

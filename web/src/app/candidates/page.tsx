@@ -6,6 +6,7 @@ import {
   STRATEGIES,
   STRATEGY_LABELS,
 } from "@/lib/candidates/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 
 /** 候補の画面。戦略ごとに最新の実行日の候補を順位順に出す。 */
@@ -41,8 +42,7 @@ export default async function CandidatesPage({
           <thead>
             <tr>
               <th>順位</th>
-              <th>銘柄コード</th>
-              <th>銘柄名</th>
+              <th>銘柄</th>
               <th>スコア</th>
               <th>時価総額</th>
               <th>20日平均売買代金</th>
@@ -57,9 +57,8 @@ export default async function CandidatesPage({
               <tr key={r.code}>
                 <td>{r.rank ?? "-"}</td>
                 <td>
-                  <Link href={`/stocks/${encodeURIComponent(r.code)}`}>{r.code}</Link>
+                  <Link href={`/stocks/${encodeURIComponent(r.code)}`}>{stockLabel(r.name, r.code)}</Link>
                 </td>
-                <td>{r.name ?? "-"}</td>
                 <td>{formatScore(r.score)}</td>
                 <td>{formatYen(r.marketCap)}</td>
                 <td>{formatYen(r.avgTurnover20d)}</td>

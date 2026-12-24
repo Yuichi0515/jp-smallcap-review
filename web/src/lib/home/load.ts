@@ -4,6 +4,8 @@ import { loadHoldings } from "@/lib/plan/store";
 
 export type HoldingRow = {
   code: string;
+  /** 会社名。取れなければ null */
+  name: string | null;
   /** 取得に使った額（円） */
   amount: number;
   /** 最新の終値。日足が無ければ null */
@@ -28,6 +30,7 @@ export type HomeData = {
 
 type RawPlan = {
   code: string;
+  stocks?: { name: string | null } | { name: string | null }[] | null;
   entry_price: number | string | null;
   stop_loss_pct: number | string | null;
   target_price: number | string | null;
@@ -61,7 +64,9 @@ export function buildHoldingRows(
     const target = num(plan?.target_price);
     const close = closeByCode.get(code) ?? null;
     const distance = close !== null && stop !== null ? calcDistance({ close, stop, target }) : null;
-    return { code, amount, close, stop, target, distance };
+    const stock = Array.isArray(plan?.stocks) ? plan.stocks[0] : plan?.stocks;
+    const name = stock?.name ?? null;
+    return { code, name, amount, close, stop, target, distance };
   });
 }
 
@@ -74,7 +79,7 @@ async function loadHoldingPart(supabase: SupabaseClient) {
     const [plansRes, pricesRes] = await Promise.all([
       supabase
         .from("plans")
-        .select("code, entry_price, stop_loss_pct, target_price")
+        .select("code, entry_price, stop_loss_pct, target_price, stocks(name)")
         .eq("status", "holding")
         .in("code", codes),
       supabase
