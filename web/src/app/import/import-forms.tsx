@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { stockLabel } from "@/lib/candidates/format";
 import { OVER_LIMIT_MESSAGE } from "@/lib/portfolio/import";
+import { stockLabel } from "@/lib/stocks/label";
 import { previewCsv, previewManual, saveHoldings, type ImportFormState } from "./actions";
 
 const initial: ImportFormState = { error: null, rows: null, overLimit: false, done: null };
@@ -54,7 +54,7 @@ export function ImportForms() {
           {save.done.skipped.length > 0 ? (
             <p>
               飛ばした銘柄:{" "}
-              {save.done.skipped.map((r) => `${stockLabel(r.code, r.name)}（${LABEL[r.state]}）`).join("、")}
+              {save.done.skipped.map((r) => `${stockLabel(r.name, r.code)}（${LABEL[r.state]}）`).join("、")}
             </p>
           ) : null}
         </section>

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { formatScore, stockLabel } from "@/lib/candidates/format";
+import { formatScore } from "@/lib/candidates/format";
 import type { Strategy } from "@/lib/candidates/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 import { type ConditionVersion, loadPreviewData } from "@/lib/tuning/data";
 import { previewChange } from "@/lib/tuning/preview";
@@ -19,7 +20,7 @@ export async function PreviewSection({
   const data = await loadPreviewData(supabase, selected.params);
   const preview = previewChange(strategy, data.rows, selected.params, active.params);
 
-  const label = (code: string) => stockLabel(code, data.names[code]);
+  const label = (code: string) => stockLabel(data.names[code], code);
 
   return (
     <section>
