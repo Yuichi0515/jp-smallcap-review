@@ -219,3 +219,15 @@ def test_指標が無い期間は例外():
     with pytest.raises(bt_run.NoMetricsError) as e:
         bt_run.execute(_db(with_metrics=False), _request())
     assert str(e.value) == "この期間の指標がありません。過去の指標を計算してください"
+
+
+def test_営業日の一覧は指標の日とTOPIXの日を合わせる():
+    """確認用の後の値動きでも N 営業日後を数えられるよう、TOPIX の日（期間の後）も含める。"""
+    days = [("2026-12-01", []), ("2026-12-02", [])]
+    topix = {"2026-12-02": 2000.0, "2026-12-03": 2010.0, "2026-12-04": 2020.0}
+    assert bt_run.business_calendar(days, topix) == [
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+        "2026-12-04",
+    ]

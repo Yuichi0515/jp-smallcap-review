@@ -113,3 +113,18 @@ def test_期間を前半と後半に営業日数で半分に分ける():
     days = ["01", "02", "03", "04", "05", "06", "07"]
     assert split_periods(days, "02", "06") == (["02", "03", "04"], ["05", "06"])
     assert split_periods(days, "01", "04") == (["01", "02"], ["03", "04"])
+
+
+def test_calendarがあれば期間の後の営業日でN営業日後を数える():
+    """期間は 3 日だけ。calendar に後の営業日があれば、初日の候補も 20 営業日後まで数える。"""
+    dates, _ = _setup(25)
+    days = [(dates[0], [_row("1111")]), (dates[1], []), (dates[2], [])]
+    closes = {"1111": {d: 1000 for d in dates} | {dates[20]: 1200}}
+    without = run_backtest(days, None, "endo", closes, {})["horizons"]
+    assert without[20]["count"] == 0
+    with_cal = run_backtest(days, None, "endo", closes, {}, dates)["horizons"]
+    assert with_cal[20]["count"] == 1
+    assert with_cal[20]["avg_return"] == pytest.approx(0.2)
+    assert with_cal[5]["count"] == 1
+    # 最大下落も期間の後の 20 営業日で数える
+    assert with_cal[20]["avg_max_drawdown"] == pytest.approx(0.0)

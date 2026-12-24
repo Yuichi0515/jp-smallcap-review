@@ -52,19 +52,24 @@ def run_backtest(
     strategy: str,
     closes: Mapping[str, Mapping[Any, float]],
     topix: Mapping[Any, float],
+    calendar: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """各営業日に screen を当て、strategy の候補のその後の成績を集計する。
 
     days は (営業日, screen に渡す行の一覧) を古い順に並べたもの。
+    calendar は N 営業日後を数えるための営業日の一覧（古い順）。期間の後の営業日も含めると、
+    期間の終わり近くの候補も N 営業日後まで数えられる。省くと days の営業日だけで数える。
     戻り値は {"candidate_days", "unique_codes", "horizons": {N: 集計}}。
     """
     if strategy not in STRATEGIES:
         raise ValueError(f"strategy は kiyohara か endo: {strategy}")
-    dates = [d for d, _ in days]
+    dates = sorted(set(calendar or []) | {d for d, _ in days})
+    index = {d: i for i, d in enumerate(dates)}
     per_h: dict[int, list[dict[str, float | None]]] = {n: [] for n in HORIZONS}
     candidate_days = 0
     codes: set[str] = set()
-    for i, (date, rows) in enumerate(days):
+    for date, rows in days:
+        i = index[date]
         cands = getattr(screen(rows, params), strategy)
         if not cands:
             continue
