@@ -36,7 +36,7 @@ DEFAULT_PARAMS: dict[str, dict[str, Any]] = {
 
 _HOT = "過熱"
 # 低いほど良い指標。それ以外は高いほど良い。
-_LOWER_IS_BETTER = frozenset({"pbr", "psr"})
+_LOWER_IS_BETTER = frozenset({"pbr", "psr", "cash_adjusted_per"})
 
 
 @dataclass(frozen=True)
