@@ -1,9 +1,13 @@
 import Link from "next/link";
+import { loadBacktests, loadMetricRange } from "@/lib/backtest/load";
+import { defaultPeriods } from "@/lib/backtest/request";
 import { STRATEGIES, STRATEGY_LABELS } from "@/lib/candidates/load";
 import { mergeMergedParams } from "@/lib/screening/merged";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, parseVersion } from "@/lib/tuning/format";
 import { loadMergedVersions, type MergedVersion } from "@/lib/tuning/merged";
+import { BacktestList } from "../backtest-list";
+import { BacktestForm } from "../tuning-form";
 import { MergedActivateButton, MergedForm } from "./merged-form";
 
 /** 版の指定があればその版（無ければ null）。指定が無ければ有効な版、無ければ最新の版。 */
@@ -20,8 +24,14 @@ export default async function MergedTuningPage({
 }) {
   const sp = await searchParams;
   const supabase = await createClient();
-  const versions = await loadMergedVersions(supabase);
+  const [versions, backtests] = await Promise.all([
+    loadMergedVersions(supabase),
+    loadBacktests(supabase, "merged"),
+  ]);
   const selected = pick(versions, parseVersion(sp.version));
+  const range = selected ? await loadMetricRange(supabase) : null;
+  const periods = range ? defaultPeriods(range.first, range.last) : null;
+  const versionOf = new Map(versions.map((v) => [v.id, v.version]));
 
   return (
     <main>
@@ -96,6 +106,13 @@ export default async function MergedTuningPage({
           )}
         </>
       )}
+      {selected && (
+        <section>
+          <h2>過去検証（v{selected.version}）</h2>
+          <BacktestForm key={selected.id} conditionId={selected.id} periods={periods} />
+        </section>
+      )}
+      <BacktestList backtests={backtests} versionOf={versionOf} />
     </main>
   );
 }

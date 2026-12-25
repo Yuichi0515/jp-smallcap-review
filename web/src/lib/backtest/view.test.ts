@@ -61,6 +61,17 @@ describe("過去検証の表示の組み立て", () => {
     expect(rows[3].winRate).toBe("—");
   });
 
+  it("小型株平均との差（avg_excess_universe）を整え、値が無い古い結果では「—」にする", () => {
+    const results: BacktestResults = {
+      train: { horizons: { "5": { ...hz, avg_excess_universe: 0.012 }, "10": hz } },
+      test: { horizons: {} },
+    };
+    const rows = buildResultRows(results);
+    expect(rows[0].avgExcessUniverse).toBe("+1.2%");
+    expect(rows[1].avgExcessUniverse).toBe("—");
+    expect(rows[2].avgExcessUniverse).toBe("—");
+  });
+
   it("結果が無ければ行は空", () => {
     expect(buildResultRows(null)).toEqual([]);
   });

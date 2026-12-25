@@ -54,6 +54,7 @@ export async function runBacktest(
   });
   if (!r.ok) return { errors: {}, message: r.error };
   revalidatePath("/tuning");
+  revalidatePath("/tuning/merged");
   return { errors: {}, message: "過去検証を依頼しました" };
 }
 
