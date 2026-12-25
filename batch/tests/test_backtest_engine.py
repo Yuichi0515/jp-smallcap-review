@@ -128,3 +128,65 @@ def test_calendarがあれば期間の後の営業日でN営業日後を数え�
     assert with_cal[5]["count"] == 1
     # 最大下落も期間の後の 20 営業日で数える
     assert with_cal[20]["avg_max_drawdown"] == pytest.approx(0.0)
+
+
+def _stub_merged(monkeypatch, codes):
+    """screen_merged を、指定の銘柄を候補にするだけの代役に差し替える。"""
+    from types import SimpleNamespace
+
+    from jpsc.screening.rules import Candidate
+
+    monkeypatch.setattr(
+        "jpsc.backtest.engine.screen_merged",
+        lambda rows, params: SimpleNamespace(merged=[Candidate(c, 0.0, []) for c in codes if rows]),
+    )
+
+
+def test_mergedのとき各営業日にscreen_mergedの候補を使う(monkeypatch):
+    """strategy が merged のとき screen_merged の候補でリターンを集計する。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    topix = {d: 2000 for d in dates}
+    r = run_backtest(days, None, "merged", closes, topix)
+    assert r["unique_codes"] == 1
+    assert r["horizons"][5]["avg_return"] == pytest.approx(0.1)
+
+
+def test_例_ユニバース平均との超過リターンは0_08(monkeypatch):
+    """候補 +10%、ユニバース 3 銘柄が +10%・0%・-4%（平均 +2%）なら avg_excess_universe は 0.08。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    flat = {d: 100 for d in dates}
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    universe = {
+        "a": flat | {dates[5]: 110},
+        "b": flat,
+        "c": flat | {dates[5]: 96},
+    }
+    topix = {d: 2000 for d in dates}
+    r = run_backtest(days, None, "merged", closes, topix, universe_closes=universe)
+    assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(0.08)
+
+
+def test_universe_closesを渡さないとavg_excess_universeはnull():
+    """universe_closes を省くと avg_excess_universe は None。"""
+    dates, days = _setup()
+    closes = {"1111": {d: 1000 for d in dates}, "2222": {d: 1000 for d in dates}}
+    topix = {d: 2000 for d in dates}
+    r = run_backtest(days, None, "endo", closes, topix)
+    assert r["horizons"][5]["avg_excess_universe"] is None
+
+
+def test_N日後の終値が無い銘柄は平均に入れず_1銘柄も無ければ候補を外す(monkeypatch):
+    """終値の無い銘柄は平均から除く。全銘柄に無ければ avg_excess_universe は None。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    topix = {d: 2000 for d in dates}
+    flat = {d: 100 for d in dates}
+    universe = {"a": flat | {dates[5]: 110}, "b": {dates[0]: 100}}
+    r = run_backtest(days, None, "merged", closes, topix, universe_closes=universe)
+    assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(0.0)
+    r = run_backtest(days, None, "merged", closes, topix, universe_closes={"b": {dates[0]: 100}})
+    assert r["horizons"][5]["avg_excess_universe"] is None
