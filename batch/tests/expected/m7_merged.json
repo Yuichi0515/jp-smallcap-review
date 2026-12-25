@@ -1,0 +1,73 @@
+{
+ "default_params": {
+  "universe": {"max_market_cap": 30000000000, "markets": ["プライム", "スタンダード", "グロース"], "min_close": 100, "min_avg_turnover_20d": 10000000, "min_price_days": 60},
+  "merged": {
+   "conditions": {
+    "net_cash_ratio": {"mode": "penalty", "min": 0.0, "penalty": 10},
+    "growth_rate": {"mode": "penalty", "min": 0.1, "penalty": 10},
+    "op_growth": {"mode": "penalty", "min": 0.0, "penalty": 10},
+    "per": {"mode": "penalty", "penalty": 10},
+    "burning_cash": {"mode": "penalty", "penalty": 20},
+    "op_loss_streak": {"mode": "penalty", "penalty": 20},
+    "overheated": {"mode": "penalty", "penalty": 20}
+   },
+   "future": {
+    "listed_years": {"points": 25, "max": 5},
+    "founder_active": {"points": 25},
+    "owner_ratio": {"points": 20, "min": 0.1},
+    "uptrend": {"points": 20, "min_position_52w": 0.5},
+    "average_age": {"points": 10, "max": 38}
+   },
+   "weights": {"cash_adjusted_per": 0.3, "future_score": 0.3, "growth_rate": 0.1, "op_growth": 0.1, "net_cash_ratio": 0.2},
+   "top_n": 10
+  }
+ },
+ "stocks": [
+  {"code": "3001", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 14.0, "net_cash_ratio": 0.3, "growth_rate": 0.15, "op_growth": 0.2, "temperature": "平常", "flags": [], "ma_gap_25d": 0.03, "position_52w": 0.6, "listed_years": 3.0, "founder_active": true, "owner_ratio": 0.3, "average_age": 34.0},
+  {"code": "3002", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 12.0, "net_cash_ratio": 0.8, "growth_rate": 0.02, "op_growth": 0.01, "temperature": "平常", "flags": [], "ma_gap_25d": -0.01, "position_52w": 0.4, "listed_years": 20.0, "founder_active": false, "owner_ratio": 0.02, "average_age": 44.0},
+  {"code": "3003", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 25.0, "net_cash_ratio": -0.3, "growth_rate": 0.35, "op_growth": 0.5, "temperature": "平常", "flags": [], "ma_gap_25d": 0.03, "position_52w": 0.6, "listed_years": 5.0, "founder_active": true, "owner_ratio": 0.1, "average_age": 38.0},
+  {"code": "3004", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": null, "net_cash_ratio": 0.5, "growth_rate": 0.4, "op_growth": null, "temperature": "平常", "flags": ["burning_cash", "op_loss_streak"], "ma_gap_25d": 0.03, "position_52w": 0.6, "listed_years": 3.0, "founder_active": true, "owner_ratio": 0.3, "average_age": 30.0},
+  {"code": "3005", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 20.0, "net_cash_ratio": 0.1, "growth_rate": 0.3, "op_growth": 0.4, "temperature": "過熱", "flags": [], "ma_gap_25d": 0.3, "position_52w": 0.95, "listed_years": 3.0, "founder_active": null, "owner_ratio": 0.3, "average_age": 34.0},
+  {"code": "3006", "market": "グロース", "close": 500, "market_cap": 8000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 10.0, "net_cash_ratio": 0.0, "growth_rate": 0.1, "op_growth": 0.0, "temperature": "平常", "flags": [], "ma_gap_25d": 0.0, "position_52w": 0.6, "listed_years": null, "founder_active": null, "owner_ratio": null, "average_age": null},
+  {"code": "3007", "market": "グロース", "close": 500, "market_cap": 29999999999.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 16.0, "net_cash_ratio": 1.2, "growth_rate": 0.12, "op_growth": -0.1, "temperature": "平常", "flags": [], "ma_gap_25d": 0.03, "position_52w": 0.5, "listed_years": 5.1, "founder_active": true, "owner_ratio": 0.3, "average_age": 34.0},
+  {"code": "9101", "market": "グロース", "close": 500, "market_cap": 30000000000.0, "avg_turnover_20d": 30000000.0, "price_days": 250, "pbr": 1.0, "per": 14.0, "net_cash_ratio": 0.3, "growth_rate": 0.15, "op_growth": 0.2, "temperature": "平常", "flags": [], "ma_gap_25d": 0.03, "position_52w": 0.6, "listed_years": 3.0, "founder_active": true, "owner_ratio": 0.3, "average_age": 34.0}
+ ],
+ "cases": [
+  {"name": "G1 初期値。必須の条件は無く、満たさない条件は減点になる",
+   "params": {},
+   "expected": {
+    "universe": ["3001", "3002", "3003", "3004", "3005", "3006", "3007"],
+    "cash_adjusted_per": {"3001": 9.8, "3002": 2.4, "3003": 32.5, "3004": null, "3005": 18.0, "3006": 10.0, "3007": -3.2},
+    "future_score": {"3001": 100.0, "3002": 0.0, "3003": 100.0, "3004": 100.0, "3005": 75.0, "3006": 0.0, "3007": 75.0},
+    "unmet": {"3001": [], "3002": ["growth_rate"], "3003": ["net_cash_ratio"], "3004": ["burning_cash", "op_growth", "op_loss_streak", "per"], "3005": ["overheated"], "3006": [], "3007": ["op_growth"]},
+    "merged": [["3001", 64.0], ["3007", 55.833333], ["3002", 37.166667], ["3003", 33.333333], ["3006", 21.5], ["3005", 19.833333], ["3004", -11.666667]]
+   }},
+  {"name": "G2 一部を必須に、一部を使わない設定に変える",
+   "params": {"merged": {"conditions": {"net_cash_ratio": {"mode": "required"}, "per": {"mode": "required"}, "overheated": {"mode": "off"}, "op_growth": {"mode": "off"}}}},
+   "expected": {
+    "universe": ["3001", "3002", "3003", "3004", "3005", "3006", "3007"],
+    "cash_adjusted_per": {"3001": 9.8, "3002": 2.4, "3005": 18.0, "3006": 10.0, "3007": -3.2},
+    "future_score": {"3001": 100.0, "3002": 0.0, "3005": 75.0, "3006": 0.0, "3007": 75.0},
+    "unmet": {"3001": [], "3002": ["growth_rate"], "3005": [], "3006": [], "3007": []},
+    "merged": [["3007", 73.75], ["3001", 70.0], ["3005", 43.75], ["3002", 36.25], ["3006", 16.25]]
+   }},
+  {"name": "G3 しきい値、減点幅、将来性の配点、重み、候補数を変える",
+   "params": {"merged": {"conditions": {"growth_rate": {"min": 0.2, "penalty": 5}}, "future": {"listed_years": {"max": 10}, "founder_active": {"points": 0}, "average_age": {"points": 30, "max": 35}}, "weights": {"future_score": 0.5, "net_cash_ratio": 0.0}, "top_n": 3}},
+   "expected": {
+    "universe": ["3001", "3002", "3003", "3004", "3005", "3006", "3007"],
+    "cash_adjusted_per": {"3001": 9.8, "3002": 2.4, "3003": 32.5, "3004": null, "3005": 18.0, "3006": 10.0, "3007": -3.2},
+    "future_score": {"3001": 100.0, "3002": 0.0, "3003": 68.421053, "3004": 100.0, "3005": 100.0, "3006": 0.0, "3007": 100.0},
+    "unmet": {"3001": ["growth_rate"], "3002": ["growth_rate"], "3003": ["net_cash_ratio"], "3004": ["burning_cash", "op_growth", "op_loss_streak", "per"], "3005": ["overheated"], "3006": ["growth_rate"], "3007": ["growth_rate", "op_growth"]},
+    "merged": [["3001", 61.5], ["3007", 55.833333], ["3005", 38.166667]]
+   }},
+  {"name": "G4 将来性の重みを 0 にする（将来性を外した比較用）",
+   "params": {"merged": {"weights": {"future_score": 0}}},
+   "expected": {
+    "universe": ["3001", "3002", "3003", "3004", "3005", "3006", "3007"],
+    "cash_adjusted_per": {"3001": 9.8, "3002": 2.4, "3003": 32.5, "3004": null, "3005": 18.0, "3006": 10.0, "3007": -3.2},
+    "future_score": {"3001": 100.0, "3002": 0.0, "3003": 100.0, "3004": 100.0, "3005": 75.0, "3006": 0.0, "3007": 75.0},
+    "unmet": {"3001": [], "3002": ["growth_rate"], "3003": ["net_cash_ratio"], "3004": ["burning_cash", "op_growth", "op_loss_streak", "per"], "3005": ["overheated"], "3006": [], "3007": ["op_growth"]},
+    "merged": [["3007", 66.190476], ["3001", 55.714286], ["3002", 53.809524], ["3006", 27.142857], ["3005", 19.047619], ["3003", 16.190476], ["3004", -26.666667]]
+   }}
+ ]
+}
