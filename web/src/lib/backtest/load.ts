@@ -9,6 +9,8 @@ export type HorizonResult = {
   avg_return: number | null;
   win_rate: number | null;
   avg_excess: number | null;
+  /** 小型株全体の平均との差。古い結果には無い。 */
+  avg_excess_universe?: number | null;
   avg_max_drawdown: number | null;
   worst_max_drawdown: number | null;
 };

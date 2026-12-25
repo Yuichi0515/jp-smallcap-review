@@ -18,6 +18,7 @@ export type ResultTableRow = {
   avgReturn: string;
   winRate: string;
   avgExcess: string;
+  avgExcessUniverse: string;
   avgMaxDrawdown: string;
   worstMaxDrawdown: string;
 };
@@ -50,6 +51,7 @@ export function buildResultRows(results: BacktestResults | null): ResultTableRow
         avgReturn: formatResult(r?.avg_return, "percent"),
         winRate: formatResult(r?.win_rate, "rate"),
         avgExcess: formatResult(r?.avg_excess, "percent"),
+        avgExcessUniverse: formatResult(r?.avg_excess_universe, "percent"),
         avgMaxDrawdown: formatResult(r?.avg_max_drawdown, "percent"),
         worstMaxDrawdown: formatResult(r?.worst_max_drawdown, "percent"),
       });
