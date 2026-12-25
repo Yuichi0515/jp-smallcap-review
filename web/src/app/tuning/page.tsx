@@ -48,6 +48,9 @@ export default async function TuningPage({
             {s === strategy ? `▶ ${STRATEGY_LABELS[s]}` : STRATEGY_LABELS[s]}
           </Link>
         ))}
+        <Link href="/tuning/merged" style={{ textDecoration: "underline" }}>
+          合流
+        </Link>
       </nav>
       {versions.length === 0 ? (
         <p>まだ条件の版がありません</p>
