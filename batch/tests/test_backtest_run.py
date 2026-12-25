@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 
 from jpsc.backtest import run as bt_run
@@ -36,6 +38,10 @@ class Query:
         self.filters.append((k, "lte", v))
         return self
 
+    def in_(self, k, v):
+        self.filters.append((k, "in", v))
+        return self
+
     def order(self, k, desc=False):
         self.sort.append(k)
         return self
@@ -54,6 +60,7 @@ class Query:
             "eq": lambda a, b: a == b,
             "gte": lambda a, b: a >= b,
             "lte": lambda a, b: a <= b,
+            "in": lambda a, b: a in b,
         }
         out = rows
         for k, op, v in self.filters:
@@ -219,6 +226,143 @@ def test_指標が無い期間は例外():
     with pytest.raises(bt_run.NoMetricsError) as e:
         bt_run.execute(_db(with_metrics=False), _request())
     assert str(e.value) == "この期間の指標がありません。過去の指標を計算してください"
+
+
+def _merged_db():
+    """1111 は 1/7（日本時間）に提出された書類と、古い書類を持つ。"""
+    db = _db()
+    db.tables["company_profiles"] = [
+        {
+            "code": "1111",
+            "period_end": "2025-12-31",
+            "submitted_at": "2026-01-06T15:30:00+00:00",  # 日本時間 1/7 0:30
+            "listed_on": "2020-01-05",
+            "founder_active": True,
+            "average_age": 35.5,
+        },
+        {
+            "code": "1111",
+            "period_end": "2024-12-31",
+            "submitted_at": "2025-03-01T00:00:00+09:00",
+            "listed_on": None,
+            "founder_active": False,
+            "average_age": 40,
+        },
+    ]
+    db.tables["shareholders"] = [
+        {
+            "id": 1,
+            "code": "1111",
+            "as_of": "2025-12-31",
+            "doc_id": "D2",
+            "ratio": 0.3,
+            "is_officer": True,
+        },
+        {
+            "id": 2,
+            "code": "1111",
+            "as_of": "2025-12-31",
+            "doc_id": "D2",
+            "ratio": 0.1,
+            "is_officer": False,
+        },
+        {
+            "id": 3,
+            "code": "1111",
+            "as_of": "2024-12-31",
+            "doc_id": "D1",
+            "ratio": 0.05,
+            "is_officer": True,
+        },
+    ]
+    db.tables["edinet_documents"] = [
+        {"doc_id": "D2", "submitted_at": "2026-01-06T15:30:00+00:00"},
+        {"doc_id": "D1", "submitted_at": "2025-03-01T00:00:00+09:00"},
+    ]
+    return db
+
+
+def _rows(db, strategy="merged"):
+    days = bt_run.load_days(db, DATES[0], DATES[-1], {}, strategy)
+    return {d: {r["code"]: r for r in rows} for d, rows in days}
+
+
+def test_合流のとき各日の行に4つの属性を付ける():
+    """条件: strategy = 'merged' のとき、各日の行に listed_years、founder_active、average_age、owner_ratio を付ける。"""
+    row = _rows(_merged_db())[DATES[-1]]["1111"]
+    assert {"listed_years", "founder_active", "average_age", "owner_ratio"} <= set(row)
+
+
+def test_提出前の日は新しい書類の値を使わず提出日から使う():
+    """条件: 日本時間 1/7 提出の書類は、1/6 の行では使わず（古い書類の値）、1/7 の行から使う。"""
+    rows = _rows(_merged_db())
+    before, after = rows["2026-01-06"]["1111"], rows["2026-01-07"]["1111"]
+    assert (before["founder_active"], before["average_age"]) == (False, 40.0)
+    assert (after["founder_active"], after["average_age"]) == (True, 35.5)
+    assert before["owner_ratio"] == 0.05
+    assert after["owner_ratio"] == pytest.approx(0.3)
+
+
+def test_書類が無い銘柄の属性はnull():
+    """条件: 提出済みの書類が無ければ average_age などは null。"""
+    row = _rows(_merged_db())["2026-01-05"]["2222"]
+    assert row["founder_active"] is None and row["average_age"] is None
+    assert row["owner_ratio"] is None and row["listed_years"] is None
+
+
+def test_最初の書類より前の日はnull():
+    """例: 1/7 提出の書類しか無い銘柄で、1/6 の行の average_age は null、1/7 の行には値が入る。"""
+    db = _merged_db()
+    db.tables["company_profiles"] = db.tables["company_profiles"][:1]
+    rows = _rows(db)
+    assert rows["2026-01-06"]["1111"]["average_age"] is None
+    assert rows["2026-01-07"]["1111"]["average_age"] == 35.5
+
+
+def test_上場年数は提出日に関わらず値のある最新の書類の上場日で数える():
+    """条件: listed_years は（その日 − listed_on）÷ 365.25。提出前の日でも使い、上場日がその日より後なら null。"""
+    db = _merged_db()
+    expected = (dt.date(2026, 1, 6) - dt.date(2020, 1, 5)).days / 365.25
+    assert _rows(db)["2026-01-06"]["1111"]["listed_years"] == pytest.approx(expected)
+    db.tables["company_profiles"][0]["listed_on"] = "2026-01-08"
+    assert _rows(db)["2026-01-07"]["1111"]["listed_years"] is None
+
+
+def test_合流以外の依頼では属性を付けない():
+    """条件: kiyohara と endo の行は今までと同じ（属性を付けず、書類のテーブルも読まない）。"""
+    db = _merged_db()
+    row = _rows(db, "endo")[DATES[-1]]["1111"]
+    assert "owner_ratio" not in row
+    assert "company_profiles" not in db.reads
+
+
+def test_全銘柄の終値を1日ずつeqで読む():
+    """条件: universe_closes はユニバース全銘柄の {銘柄: {営業日: 終値}} で、1 日ずつ .eq で読む。"""
+    out = bt_run.load_universe_closes(_db(), DATES)
+    assert set(out) == {"1111", "2222"}
+    assert out["2222"][DATES[1]] == 1010.0
+
+
+@pytest.mark.parametrize("strategy", ["kiyohara", "endo", "merged"])
+def test_executeは全ての流派でuniverse_closesを渡す(monkeypatch, strategy):
+    """条件: kiyohara、endo、merged のどれでも run_backtest に universe_closes を渡す。"""
+    seen = []
+    real = bt_run.run_backtest
+
+    def spy(*args, **kw):
+        seen.append(args[6] if len(args) > 6 else kw.get("universe_closes"))
+        return real(*args, **kw)
+
+    monkeypatch.setattr(bt_run, "run_backtest", spy)
+    res = bt_run.execute(_merged_db(), {**_request(), "strategy": strategy})
+    assert len(seen) == 2 and all(s and "1111" in s for s in seen)
+    assert "avg_excess_universe" in res["test"]["horizons"][5]
+
+
+def test_通知に合流v1と出る():
+    """条件: STRATEGY_NAMES に merged（合流）を足し、通知に「合流 v1」と出る。"""
+    n = bt_run.build_notification({"id": "x", "strategy": "merged"}, 1, None)
+    assert "合流 v1" in n["title"]
 
 
 def test_営業日の一覧は指標の日とTOPIXの日を合わせる():
