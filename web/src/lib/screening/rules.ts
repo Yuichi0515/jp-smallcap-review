@@ -94,7 +94,7 @@ export const DEFAULT_PARAMS: ScreeningParams = {
 
 const HOT = "過熱";
 /** 低いほど良い指標。それ以外は高いほど良い。 */
-const LOWER_IS_BETTER = new Set(["pbr", "psr"]);
+const LOWER_IS_BETTER = new Set(["pbr", "psr", "cash_adjusted_per"]);
 
 /** 区分（universe、kiyohara、endo）ごとに初期値へ上書きした条件セットを返す。 */
 export function mergeParams(
@@ -110,7 +110,7 @@ export function mergeParams(
   return merged;
 }
 
-function isNone(v: unknown): v is null | undefined {
+export function isNone(v: unknown): v is null | undefined {
   return v === null || v === undefined;
 }
 
@@ -137,7 +137,7 @@ function metricValue(r: StockRow, metric: string): number | null {
 }
 
 /** 指標ごとの 0〜1 の順位点（値の無い銘柄は含めない）。 */
-function rankPoints(rows: StockRow[], metric: string): Map<string, number> {
+export function rankPoints(rows: StockRow[], metric: string): Map<string, number> {
   const sign = LOWER_IS_BETTER.has(metric) ? -1 : 1;
   const vals = new Map<string, number>();
   for (const r of rows) {
@@ -159,12 +159,12 @@ function rankPoints(rows: StockRow[], metric: string): Map<string, number> {
   return out;
 }
 
-function compareCandidates(a: Candidate, b: Candidate): number {
+export function compareCandidates(a: Candidate, b: Candidate): number {
   if (a.score !== b.score) return b.score - a.score;
   return compareCode(a.code, b.code);
 }
 
-function compareCode(a: string, b: string): number {
+export function compareCode(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
