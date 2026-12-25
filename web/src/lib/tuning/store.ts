@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Strategy } from "@/lib/candidates/load";
+import type { MergedParams } from "@/lib/screening/merged";
 import type { ScreeningParams } from "@/lib/screening/rules";
+
+/** 条件の版を持つ戦略。清原流・遠藤流に合流戦略を足したもの。 */
+export type StoreStrategy = Strategy | "merged";
 
 export const NOTE_MAX = 200;
 
@@ -17,8 +21,8 @@ const ACTIVATE_ERROR = `有効にできませんでした${RETRY}`;
  */
 export async function saveVersion(
   supabase: SupabaseClient,
-  strategy: Strategy,
-  params: ScreeningParams,
+  strategy: StoreStrategy,
+  params: ScreeningParams | MergedParams,
   note: string,
 ): Promise<StoreResult<{ version: number }>> {
   const trimmed = note.trim();
@@ -51,7 +55,7 @@ export async function saveVersion(
  */
 export async function activateVersion(
   supabase: SupabaseClient,
-  strategy: Strategy,
+  strategy: StoreStrategy,
   id: unknown,
 ): Promise<StoreResult> {
   if (typeof id !== "string" || !UUID_RE.test(id)) return { ok: false, error: "版が見つかりません" };
