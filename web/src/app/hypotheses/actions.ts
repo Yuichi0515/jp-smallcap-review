@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { loadHypothesis, updateHypothesisStatus } from "@/lib/hypotheses/detail";
+import { saveGrowthCheck } from "@/lib/hypotheses/growth";
 import { savePlan } from "@/lib/plan/store";
 import { validateHypothesisInput } from "@/lib/hypotheses/validate";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +40,23 @@ export async function savePlanAction(
   });
   if (!r.ok) return { error: r.error };
   revalidatePath(`/hypotheses/${h.id}`);
+  return { error: null };
+}
+
+/** 将来性の確認（高学歴の新卒社員、商品）を保存して、詳細を読み直す。 */
+export async function saveGrowthCheckAction(
+  _prev: HypothesisFormState,
+  formData: FormData,
+): Promise<HypothesisFormState> {
+  const id = formData.get("id");
+  const supabase = await createClient();
+  const r = await saveGrowthCheck(supabase, id, {
+    graduates: formData.get("graduates"),
+    product: formData.get("product"),
+    note: formData.get("note"),
+  });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/hypotheses/${id}`);
   return { error: null };
 }
 

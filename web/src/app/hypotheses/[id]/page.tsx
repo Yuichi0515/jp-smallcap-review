@@ -8,9 +8,11 @@ import {
   VERDICT_LABELS,
 } from "@/lib/hypotheses/checks";
 import { loadHypothesis } from "@/lib/hypotheses/detail";
+import { loadGrowthCheck } from "@/lib/hypotheses/growth";
 import { HYPOTHESIS_STATUSES, STATUS_LABELS } from "@/lib/hypotheses/load";
 import { loadAvgVolume, loadHoldings } from "@/lib/plan/store";
 import { createClient } from "@/lib/supabase/server";
+import { GrowthForm } from "./growth-form";
 import { PlanForm } from "./plan-form";
 import { StatusForm } from "./status-form";
 
@@ -25,10 +27,11 @@ export default async function HypothesisDetailPage({
   const h = await loadHypothesis(supabase, id);
   if (!h) notFound();
 
-  const [holdings, avgVol, checks] = await Promise.all([
+  const [holdings, avgVol, checks, growth] = await Promise.all([
     loadHoldings(supabase),
     loadAvgVolume(supabase, h.code),
     loadHypothesisChecks(supabase, h.id),
+    loadGrowthCheck(supabase, h.id),
   ]);
   const options = HYPOTHESIS_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
@@ -77,6 +80,18 @@ export default async function HypothesisDetailPage({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+      <section>
+        <h2>将来性の確認</h2>
+        {growth.ok ? (
+          <GrowthForm
+            key={`${growth.check.graduates}-${growth.check.product}-${growth.check.note}`}
+            id={h.id}
+            check={growth.check}
+          />
+        ) : (
+          <p>{growth.error}</p>
         )}
       </section>
       <StatusForm id={h.id} status={h.status} options={options} />
