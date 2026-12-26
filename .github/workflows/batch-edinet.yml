@@ -21,6 +21,9 @@ on:
         description: 書類の中身を読む件数の上限（種類ごと）
         required: false
         default: "2000"
+      inspect:
+        description: 会社の属性の要素 ID を確かめる書類の doc_id（空なら確かめない。保存はしない）
+        required: false
 
 permissions:
   contents: read
@@ -45,6 +48,7 @@ jobs:
       FROM: ${{ inputs.from }}
       TO: ${{ inputs.to }}
       LIMIT: ${{ inputs.limit || '2000' }}
+      INSPECT: ${{ inputs.inspect }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
@@ -81,6 +85,15 @@ jobs:
         id: holders
         continue-on-error: true
         run: python -m jpsc.ingest.edinet_holders --limit "$LIMIT"
+      # 上場日、創業社長、平均年齢（合流戦略の将来性スコアに使う）
+      - name: 会社の属性の確認
+        if: ${{ inputs.inspect != '' }}
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_profile --inspect "$INSPECT"
+      - name: 会社の属性
+        id: profile
+        continue-on-error: true
+        run: python -m jpsc.ingest.edinet_profile --limit "$LIMIT"
       - name: EDINET コードの対応表
         id: codes
         continue-on-error: true
@@ -107,13 +120,14 @@ jobs:
           DOCS: ${{ steps.docs.outcome }}
           BALANCE: ${{ steps.balance.outcome }}
           HOLDERS: ${{ steps.holders.outcome }}
+          PROFILE: ${{ steps.profile.outcome }}
           CODES: ${{ steps.codes.outcome }}
           LARGE: ${{ steps.large.outcome }}
           METRICS: ${{ steps.metrics.outcome }}
           CATALYST: ${{ steps.catalyst.outcome }}
         run: |
-          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / コード表: $CODES / 大量保有: $LARGE / 指標: $METRICS / 通知: $CATALYST"
-          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$CODES" "$LARGE" "$METRICS" "$CATALYST"; do
+          echo "書類一覧: $DOCS / 有利子負債: $BALANCE / 大株主: $HOLDERS / 会社の属性: $PROFILE / コード表: $CODES / 大量保有: $LARGE / 指標: $METRICS / 通知: $CATALYST"
+          for o in "$DOCS" "$BALANCE" "$HOLDERS" "$PROFILE" "$CODES" "$LARGE" "$METRICS" "$CATALYST"; do
             if [ "$o" != "success" ]; then
               echo "失敗した手順があります。ログの各手順を見てください。"
               exit 1
