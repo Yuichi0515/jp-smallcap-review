@@ -359,6 +359,36 @@ def test_executeは全ての流派でuniverse_closesを渡す(monkeypatch, strat
     assert "avg_excess_universe" in res["test"]["horizons"][5]
 
 
+def test_小型株の集合は市場と時価総額で決める():
+    """条件: 時価総額が 0 超 300 億円未満で、プライム・スタンダード・グロースの銘柄だけ。market_cap が無い銘柄は入れない。"""
+    rows = [
+        {"code": "1", "market": "グロース", "market_cap": 5e9},
+        {"code": "2", "market": "プライム", "market_cap": 2.9e10},
+        {"code": "3", "market": "スタンダード", "market_cap": 3e10},
+        {"code": "4", "market": "グロース", "market_cap": 0},
+        {"code": "5", "market": "グロース", "market_cap": None},
+        {"code": "6", "market": "ETF", "market_cap": 1e9},
+        {"code": "7", "market": None, "market_cap": 1e9},
+    ]
+    assert bt_run.small_cap_members([("d", rows)]) == {"d": {"1", "2"}}
+
+
+@pytest.mark.parametrize("strategy", ["kiyohara", "endo", "merged"])
+def test_executeは全ての流派で同じ小型株の集合を渡す(monkeypatch, strategy):
+    """条件: universe_members は戦略と条件に関わらず同じ。大型株は入らない。"""
+    seen = []
+    real = bt_run.run_backtest
+
+    def spy(*args, **kw):
+        seen.append(args[7] if len(args) > 7 else kw.get("universe_members"))
+        return real(*args, **kw)
+
+    monkeypatch.setattr(bt_run, "run_backtest", spy)
+    bt_run.execute(_merged_db(), {**_request(), "strategy": strategy})
+    assert len(seen) == 2 and seen[0] == seen[1]
+    assert all(v for v in seen[0].values())
+
+
 def test_通知に合流v1と出る():
     """条件: STRATEGY_NAMES に merged（合流）を足し、通知に「合流 v1」と出る。"""
     n = bt_run.build_notification({"id": "x", "strategy": "merged"}, 1, None)
