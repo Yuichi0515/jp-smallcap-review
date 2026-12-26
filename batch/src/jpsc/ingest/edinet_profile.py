@@ -10,7 +10,7 @@ from jpsc.config import Config
 from jpsc.edinet import EdinetClient, EdinetConfig
 from jpsc.edinet_csv import read_csv_zip
 from jpsc.edinet_period import NO_PERIOD_END_MESSAGE, PeriodEndMissingError, resolve_period_end
-from jpsc.edinet_profile import Profile, parse_profile
+from jpsc.edinet_profile import OFFICER_CAREER, Profile, parse_profile, president_contexts
 from jpsc.ingest.edinet_holders import DOC_TYPES, MAX_ERROR_CHARS, _pages
 
 # --inspect で探す要素 ID の一部
@@ -21,6 +21,8 @@ INSPECT_KEYWORDS = (
     "DirectorsAndCorporateAuditors",
 )
 INSPECT_VALUE_CHARS = 80
+# 社長の略歴だけは長めに出す
+INSPECT_PRESIDENT_CAREER_CHARS = 1500
 
 # (集計の表示名, Profile の属性名)
 FIELDS: tuple[tuple[str, str], ...] = (
@@ -133,9 +135,12 @@ def ingest(
 def inspect(client: EdinetClient, doc_id: str) -> None:
     """保存せずに、要素 ID と値の先頭、取り出した結果を出す（要素 ID の確認用）。"""
     rows = read_csv_zip(client.download_csv(doc_id))
+    president = president_contexts(rows)
     for row in rows:
         if any(k in row["element_id"] for k in INSPECT_KEYWORDS):
-            value = row["value"].replace("\n", " ")[:INSPECT_VALUE_CHARS]
+            is_career = row["element_id"] == OFFICER_CAREER and row["context_id"] in president
+            limit = INSPECT_PRESIDENT_CAREER_CHARS if is_career else INSPECT_VALUE_CHARS
+            value = row["value"].replace("\n", " ")[:limit]
             print(f"{row['element_id']}\t{row['context_id']}\t{value}")
     print(parse_profile(rows))
 
