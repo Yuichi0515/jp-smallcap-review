@@ -69,6 +69,32 @@ def test_社長を判定する_会長だけは社長としない():
     assert parse_profile(officer(1, "山田 太郎", "代表取締役会長")).president_name is None
 
 
+def test_社長の肩書きが誰にも無いときだけ_代表取締役が1人ならその人を社長とする():
+    one = officer(1, "山田 太郎", "代表取締役") + officer(2, "鈴木 一郎", "取締役")
+    assert parse_profile(one).president_name == "山田 太郎"
+    mixed = officer(1, "山田 太郎", "代表取締役会長") + officer(2, "鈴木 一郎", "代表取締役")
+    assert parse_profile(mixed).president_name == "鈴木 一郎"
+    assert parse_profile(officer(1, "田中 花子", "代表執行役")).president_name == "田中 花子"
+
+
+def test_代表取締役が2人以上や除外役職だけなら_None():
+    two = officer(1, "山田 太郎", "代表取締役") + officer(2, "鈴木 一郎", "代表取締役")
+    assert parse_profile(two).president_name is None
+    excluded = (
+        officer(1, "A", "代表取締役副社長")
+        + officer(2, "B", "代表取締役専務")
+        + officer(3, "C", "代表取締役常務")
+    )
+    assert parse_profile(excluded).president_name is None
+
+
+def test_社長の肩書きがあれば_代表取締役だけの人は社長にしない():
+    rows = officer(1, "山田 太郎", "代表取締役") + officer(2, "鈴木 一郎", "取締役社長")
+    assert parse_profile(rows).president_name == "鈴木 一郎"
+    rows = officer(1, "山田 太郎", "代表取締役副社長") + officer(2, "鈴木 一郎", "代表取締役")
+    assert parse_profile(rows).president_name == "鈴木 一郎"
+
+
 def career_block(*pairs):
     return row(OFFICER_CAREER, "".join(f"<tr><td>{n}</td><td>{c}</td></tr>" for n, c in pairs))
 
@@ -134,6 +160,10 @@ def test_創業と判定する書き方():
         "2005年4月当社創業",
         "2005年4月当社（現 ○○）設立",
         "2005年4月当社設立 代表取締役社長就任（現任）",
+        "2005年4月株式会社○○（現当社）設立",
+        "2005年4月株式会社○○（現 当社）を設立",
+        "2005年4月○○（現・当社）創業",
+        "2005年4月有限会社○○（現：当社）設立",
     ):
         assert _founder_of(text).founder_active is True, text
 
@@ -145,6 +175,7 @@ def test_創業と判定しない書き方():
         "2005年4月株式会社○○設立",
         "2005年4月当社の関連会社○○を設立",
         "2005年4月当社代表取締役社長就任",
+        "2005年4月株式会社○○（現当社）入社",
     ):
         p = _founder_of(text)
         assert p.founder_active is False, text

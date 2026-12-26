@@ -38,7 +38,14 @@ _DATE = re.compile(r"(令和|平成|昭和)?\s*(\d+|元)\s*年\s*(\d+)\s*月(?:\
 _NOT_LISTING = re.compile(r"移行|市場変更|変更|子会社|関連会社|廃止|予定")
 _PRESIDENT_TITLE = re.compile(r"社長|CEO|最高経営責任者")
 # 「当社設立」「当社を創業」「当社（現 ○○）設立」。「当社の関連会社」「当社子会社」は含めない
-_FOUNDED = re.compile(r"当社\s*(?:\([^)]*\)\s*)?を?\s*(?:設立|創業)")
+_FOUNDED = re.compile(
+    r"当社\s*(?:\([^)]*\)\s*)?を?\s*(?:設立|創業)"
+    # 社名を変えた会社の「株式会社○○（現当社）設立」「○○（現・当社）創業」
+    r"|\(\s*現[\s:・]*当社\s*\)\s*を?\s*(?:設立|創業)"
+)
+# 社長の肩書きが誰にも無いときの代わりに、代表権のある役職を探す
+_REPRESENTATIVE_TITLE = re.compile(r"代表取締役|代表執行役")
+_NOT_PRESIDENT_TITLE = re.compile(r"会長|副社長|専務|常務")
 # 略歴を 1 つの経歴ごとに分ける区切り（句点、改行、年月の手前）
 _CAREER_SPLIT = re.compile(r"[。\n]|(?=\d{4}年\s*\d{1,2}月)")
 _BREAKS = re.compile(r"(?i)<\s*(?:br|/p|/tr|/td|/th|/div|/li)[^>]*>")
@@ -142,6 +149,22 @@ def _is_president(title: str) -> bool:
     return _PRESIDENT_TITLE.search(t) is not None
 
 
+def _find_president(officers: list[tuple[str, str, str]]) -> tuple[str, str] | None:
+    """(コンテキスト ID, 名前)。社長の肩書きが誰にも無いときだけ、代表取締役が 1 人ならその人。"""
+    president = next(((c, n) for c, n, t in officers if _is_president(t)), None)
+    if president is not None:
+        return president
+    candidates: dict[str, str] = {}
+    for c, n, t in officers:
+        t = unicodedata.normalize("NFKC", t)
+        if _REPRESENTATIVE_TITLE.search(t) and not _NOT_PRESIDENT_TITLE.search(t):
+            candidates.setdefault(n, c)
+    if len(candidates) != 1:
+        return None
+    name, context_id = next(iter(candidates.items()))
+    return context_id, name
+
+
 def _name_pattern(name: str) -> re.Pattern[str]:
     chars = re.sub(r"\s", "", unicodedata.normalize("NFKC", name))
     return re.compile(r"\s*".join(re.escape(c) for c in chars))
@@ -163,7 +186,7 @@ def _career_of(text: str, name: str, others: list[str]) -> str | None:
 def _founder(rows: list[dict[str, str]]) -> tuple[str | None, bool | None, str | None]:
     """(社長の名前, 創業社長か, その根拠の一文)。"""
     officers = _officers(rows)
-    president = next(((c, n) for c, n, t in officers if _is_president(t)), None)
+    president = _find_president(officers)
     if president is None:
         return None, None, None
     context_id, name = president
@@ -193,8 +216,8 @@ def _founder(rows: list[dict[str, str]]) -> tuple[str | None, bool | None, str |
 def president_contexts(rows: list[dict[str, str]]) -> set[str]:
     """社長と判定した役員のコンテキスト ID（--inspect 用）。"""
     officers = _officers(rows)
-    president = next((n for _, n, t in officers if _is_president(t)), None)
-    return {c for c, n, _ in officers if n == president} if president else set()
+    found = _find_president(officers)
+    return {c for c, n, _ in officers if n == found[1]} if found else set()
 
 
 def parse_profile(rows: list[dict[str, str]]) -> Profile:
