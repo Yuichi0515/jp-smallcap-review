@@ -111,6 +111,46 @@ def test_社長か略歴が無ければ_None():
     assert p.founder_active is None
 
 
+def _founder_of(career):
+    rows = officer(1, "山田太郎", "代表取締役社長") + [row(OFFICER_CAREER, career, "Row1Member")]
+    return parse_profile(rows)
+
+
+def test_改行の無い略歴から創業の経歴だけを根拠にする():
+    p = _founder_of(
+        "2001年10月株式会社サイバーエージェント入社2004年３月同社マネージャー就任"
+        "2010年4月当社設立2015年6月当社取締役就任"
+    )
+    assert p.founder_active is True
+    assert p.founder_evidence == "2010年4月当社設立"
+
+
+def test_創業と判定する書き方():
+    for text in (
+        "2005年4月当社設立",
+        "2005年4月当社 設立",
+        "2005年4月当社を設立",
+        "2005年4月当社を創業",
+        "2005年4月当社創業",
+        "2005年4月当社（現 ○○）設立",
+        "2005年4月当社設立 代表取締役社長就任（現任）",
+    ):
+        assert _founder_of(text).founder_active is True, text
+
+
+def test_創業と判定しない書き方():
+    for text in (
+        "2005年4月当社入社",
+        "2005年4月当社子会社の株式会社○○設立",
+        "2005年4月株式会社○○設立",
+        "2005年4月当社の関連会社○○を設立",
+        "2005年4月当社代表取締役社長就任",
+    ):
+        p = _founder_of(text)
+        assert p.founder_active is False, text
+        assert p.founder_evidence is None
+
+
 def age(value):
     return parse_profile([row(AVERAGE_AGE, value)]).average_age
 

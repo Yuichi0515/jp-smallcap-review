@@ -37,7 +37,10 @@ _DATE = re.compile(r"(令和|平成|昭和)?\s*(\d+|元)\s*年\s*(\d+)\s*月(?:\
 # 上場と数えない言葉（市場の移行、子会社の上場、廃止など）
 _NOT_LISTING = re.compile(r"移行|市場変更|変更|子会社|関連会社|廃止|予定")
 _PRESIDENT_TITLE = re.compile(r"社長|CEO|最高経営責任者")
-_FOUNDED = re.compile(r"当社(?:の|を)?(?:設立|創業)")
+# 「当社設立」「当社を創業」「当社（現 ○○）設立」。「当社の関連会社」「当社子会社」は含めない
+_FOUNDED = re.compile(r"当社\s*(?:\([^)]*\)\s*)?を?\s*(?:設立|創業)")
+# 略歴を 1 つの経歴ごとに分ける区切り（句点、改行、年月の手前）
+_CAREER_SPLIT = re.compile(r"[。\n]|(?=\d{4}年\s*\d{1,2}月)")
 _BREAKS = re.compile(r"(?i)<\s*(?:br|/p|/tr|/td|/th|/div|/li)[^>]*>")
 _TAGS = re.compile(r"<[^>]+>")
 
@@ -181,10 +184,17 @@ def _founder(rows: list[dict[str, str]]) -> tuple[str | None, bool | None, str |
             career = _career_of(_text(block), name, others)
     if not career:
         return name, None, None
-    for sentence in re.split(r"[。\n]", career):
-        if _FOUNDED.search(sentence):
-            return name, True, sentence.strip()
+    for entry in _CAREER_SPLIT.split(career):
+        if _FOUNDED.search(entry):
+            return name, True, entry.strip()
     return name, False, None
+
+
+def president_contexts(rows: list[dict[str, str]]) -> set[str]:
+    """社長と判定した役員のコンテキスト ID（--inspect 用）。"""
+    officers = _officers(rows)
+    president = next((n for _, n, t in officers if _is_president(t)), None)
+    return {c for c, n, _ in officers if n == president} if president else set()
 
 
 def parse_profile(rows: list[dict[str, str]]) -> Profile:

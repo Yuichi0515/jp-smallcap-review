@@ -17,7 +17,7 @@ HOLDER_RANK_PATTERN = re.compile(r"No(\d+)MajorShareholdersMember")
 
 # 役員の状況
 OFFICER_NAME = "jpcrp_cor:NameInformationAboutDirectorsAndCorporateAuditors"
-OFFICER_TITLE = "jpcrp_cor:TitleInformationAboutDirectorsAndCorporateAuditors"
+OFFICER_TITLE = "jpcrp_cor:OfficialTitleOrPositionInformationAboutDirectorsAndCorporateAuditors"
 OFFICER_SHARES = (
     "jpcrp_cor:NumberOfSharesHeldOrdinarySharesInformationAboutDirectorsAndCorporateAuditors"
 )
