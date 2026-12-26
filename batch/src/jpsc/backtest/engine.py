@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from jpsc.screening.merged import screen_merged
@@ -50,11 +50,19 @@ def _summarize(items: list[dict[str, float | None]], horizon: int) -> dict[str, 
 
 
 def _universe_return(
-    universe_closes: Mapping[str, Mapping[Any, float]], date: Any, later_date: Any
+    universe_closes: Mapping[str, Mapping[Any, float]],
+    date: Any,
+    later_date: Any,
+    members: Collection[str] | None = None,
 ) -> float | None:
-    """ユニバース全銘柄の date → later_date のリターンの単純平均。1 銘柄も無ければ None。"""
+    """ユニバース銘柄の date → later_date のリターンの単純平均。1 銘柄も無ければ None。
+
+    members を渡すと、その銘柄だけで平均する（later_date に集合から外れていても終値があれば入れる）。
+    """
     rets = []
-    for series in universe_closes.values():
+    for code, series in universe_closes.items():
+        if members is not None and code not in members:
+            continue
         base, later = series.get(date), series.get(later_date)
         if base and later is not None:
             rets.append(later / base - 1)
@@ -69,6 +77,7 @@ def run_backtest(
     topix: Mapping[Any, float],
     calendar: Sequence[Any] | None = None,
     universe_closes: Mapping[str, Mapping[Any, float]] | None = None,
+    universe_members: Mapping[Any, Collection[str]] | None = None,
 ) -> dict[str, Any]:
     """各営業日に screen を当て、strategy の候補のその後の成績を集計する。
 
@@ -77,6 +86,8 @@ def run_backtest(
     期間の終わり近くの候補も N 営業日後まで数えられる。省くと days の営業日だけで数える。
     universe_closes は銘柄ごとの {営業日: 終値}。渡すと、候補のリターンから同じ日・同じ N の
     ユニバース全銘柄の平均リターンを引いた avg_excess_universe も集計する（渡さなければ None）。
+    universe_members は {営業日: 銘柄コードの集合}。渡すと、候補日の平均はその日の集合に入る銘柄だけで
+    計算する（N 営業日後に集合から外れていても、終値があれば入れる）。省くと全銘柄で平均する。
     戻り値は {"candidate_days", "unique_codes", "horizons": {N: 集計}}。
     """
     if strategy not in STRATEGIES:
@@ -113,7 +124,10 @@ def run_backtest(
                 excess = ret - (t1 / t0 - 1) if t0 and t1 is not None else None
                 excess_universe = None
                 if universe_closes is not None:
-                    u = _universe_return(universe_closes, date, dates[i + n])
+                    members = (
+                        universe_members.get(date, ()) if universe_members is not None else None
+                    )
+                    u = _universe_return(universe_closes, date, dates[i + n], members)
                     excess_universe = ret - u if u is not None else None
                 per_h[n].append(
                     {"ret": ret, "excess": excess, "excess_universe": excess_universe, "mdd": mdd}

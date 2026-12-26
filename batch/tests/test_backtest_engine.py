@@ -190,3 +190,57 @@ def test_N日後の終値が無い銘柄は平均に入れず_1銘柄も無け�
     assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(0.0)
     r = run_backtest(days, None, "merged", closes, topix, universe_closes={"b": {dates[0]: 100}})
     assert r["horizons"][5]["avg_excess_universe"] is None
+
+
+def test_例_集合に入る銘柄だけで平均する(monkeypatch):
+    """候補 +10%、集合の 2 銘柄が +10%・0%、集合外の 1 銘柄が -40% なら avg_excess_universe は 0.05。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    flat = {d: 100 for d in dates}
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    universe = {"a": flat | {dates[5]: 110}, "b": flat, "out": flat | {dates[5]: 60}}
+    topix = {d: 2000 for d in dates}
+    r = run_backtest(
+        days,
+        None,
+        "merged",
+        closes,
+        topix,
+        universe_closes=universe,
+        universe_members={dates[0]: {"a", "b"}},
+    )
+    assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(0.05)
+
+
+def test_N営業日後に集合から外れた銘柄も終値があれば平均に入れる(monkeypatch):
+    """集合は候補日で決める。後日の集合に入っていない銘柄でも、候補日の集合にいれば平均に入る。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    flat = {d: 100 for d in dates}
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    universe = {"a": flat | {dates[5]: 110}, "b": flat | {dates[5]: 130}}
+    topix = {d: 2000 for d in dates}
+    members = {dates[0]: {"a", "b"}, dates[5]: {"a"}}
+    r = run_backtest(
+        days,
+        None,
+        "merged",
+        closes,
+        topix,
+        universe_closes=universe,
+        universe_members=members,
+    )
+    # 平均 (+10% + 30%) / 2 = +20%、候補 +10% との差は -0.10
+    assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(-0.10)
+
+
+def test_universe_membersを渡さないと全銘柄で平均する(monkeypatch):
+    """universe_members を省いた結果は従来どおり（全銘柄の平均）。"""
+    dates, days = _setup()
+    _stub_merged(monkeypatch, ["1111"])
+    flat = {d: 100 for d in dates}
+    closes = {"1111": {d: 1000 for d in dates} | {dates[5]: 1100}}
+    universe = {"a": flat | {dates[5]: 110}, "b": flat | {dates[5]: 90}}
+    topix = {d: 2000 for d in dates}
+    r = run_backtest(days, None, "merged", closes, topix, universe_closes=universe)
+    assert r["horizons"][5]["avg_excess_universe"] == pytest.approx(0.1)

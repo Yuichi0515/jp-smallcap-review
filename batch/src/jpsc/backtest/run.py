@@ -32,6 +32,8 @@ BUSY_MESSAGE = "日次処理の時間のため、あとで処理します"
 CLOSE_MARGIN_DAYS = 50  # test_to の 30 営業日後までを含める暦日の余裕
 READ_ATTEMPTS = 3  # 1 回の問い合わせの試行回数
 READ_RETRY_WAIT_SEC = 2.0
+SMALL_CAP_LIMIT = 30_000_000_000  # 小型株平均の時価総額の上限（300 億円、これ未満）
+SMALL_CAP_MARKETS = ("プライム", "スタンダード", "グロース")
 NO_METRICS = "この期間の指標がありません。過去の指標を計算してください"
 
 
@@ -270,6 +272,20 @@ def load_universe_closes(supabase: Any, dates: list[str]) -> dict[str, dict[str,
     return out
 
 
+def small_cap_members(days: list[tuple]) -> dict[str, set[str]]:
+    """営業日ごとの小型株の集合。戦略と条件に関わらず同じ（市場と時価総額だけで決める）。"""
+    return {
+        date: {
+            r["code"]
+            for r in rows
+            if r.get("market") in SMALL_CAP_MARKETS
+            and r.get("market_cap") is not None
+            and 0 < r["market_cap"] < SMALL_CAP_LIMIT
+        }
+        for date, rows in days
+    }
+
+
 def _candidates(rows: list[dict[str, Any]], params: dict[str, Any], strategy: str) -> list[Any]:
     if strategy == "merged":
         return screen_merged(rows, params).merged
@@ -292,10 +308,14 @@ def execute(supabase: Any, bt: dict[str, Any]) -> dict[str, Any]:
     topix = load_topix(supabase, start, end)
     calendar = business_calendar(days, topix)
     universe_closes = load_universe_closes(supabase, [d for d in calendar if start <= d <= end])
-    return {
-        "train": run_backtest(train, params, strategy, closes, topix, calendar, universe_closes),
-        "test": run_backtest(test, params, strategy, closes, topix, calendar, universe_closes),
-    }
+    members = small_cap_members(days)
+
+    def calc(part: list[tuple]) -> dict[str, Any]:
+        return run_backtest(
+            part, params, strategy, closes, topix, calendar, universe_closes, members
+        )
+
+    return {"train": calc(train), "test": calc(test)}
 
 
 def business_calendar(days: list[tuple], topix: dict[str, float]) -> list[str]:
