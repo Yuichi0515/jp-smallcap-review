@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { formatReasons, formatScore, formatYen } from "@/lib/candidates/format";
+import { formatMergedReasons, formatReasons, formatScore, formatYen } from "@/lib/candidates/format";
 import {
+  CANDIDATE_STRATEGIES,
+  CANDIDATE_STRATEGY_LABELS,
   loadCandidates,
-  parseStrategy,
-  STRATEGIES,
-  STRATEGY_LABELS,
+  parseCandidateStrategy,
 } from "@/lib/candidates/load";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +15,7 @@ export default async function CandidatesPage({
 }: {
   searchParams: Promise<{ strategy?: string | string[] }>;
 }) {
-  const strategy = parseStrategy((await searchParams).strategy);
+  const strategy = parseCandidateStrategy((await searchParams).strategy);
   const supabase = await createClient();
   const { runDate, rows } = await loadCandidates(supabase, strategy);
 
@@ -23,14 +23,14 @@ export default async function CandidatesPage({
     <main>
       <h1>候補</h1>
       <nav aria-label="戦略">
-        {STRATEGIES.map((s) => (
+        {CANDIDATE_STRATEGIES.map((s) => (
           <Link
             key={s}
             href={`/candidates?strategy=${s}`}
             aria-current={s === strategy ? "page" : undefined}
             style={{ marginRight: "1rem", fontWeight: s === strategy ? "bold" : "normal" }}
           >
-            {STRATEGY_LABELS[s]}
+            {CANDIDATE_STRATEGY_LABELS[s]}
           </Link>
         ))}
       </nav>
@@ -64,7 +64,7 @@ export default async function CandidatesPage({
                 <td>{formatYen(r.avgTurnover20d)}</td>
                 <td>{r.kiyoharaLevel ?? "-"}</td>
                 <td>{r.temperature ?? "-"}</td>
-                <td>{formatReasons(r.reasons)}</td>
+                <td>{strategy === "merged" ? formatMergedReasons(r.reasons) : formatReasons(r.reasons)}</td>
                 <td>
                   <Link href={`/hypotheses/new?code=${encodeURIComponent(r.code)}`}>
                     仮説を立てる

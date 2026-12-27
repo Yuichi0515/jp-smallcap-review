@@ -29,6 +29,7 @@ const conditions = [
   { id: "c1", strategy: "kiyohara" as const, version: 2, params: { per_max: 15 }, isActive: true },
   { id: "c0", strategy: "kiyohara" as const, version: 1, params: { per_max: 20 }, isActive: false },
   { id: "e1", strategy: "endo" as const, version: 1, params: { w: 0.5 }, isActive: true },
+  { id: "m1", strategy: "merged" as const, version: 1, params: { w: 1 }, isActive: true },
 ];
 
 describe("aggregate", () => {
@@ -44,6 +45,7 @@ describe("aggregate", () => {
         cand({}),
         cand({ runDate: "2026-12-02" }),
         cand({ code: "1002", conditionId: "c0" }),
+        cand({ code: "3001", strategy: "merged", conditionId: "m1" }),
         cand({ code: "2001", strategy: "endo", conditionId: "e1" }),
       ],
       conditions,
@@ -52,6 +54,7 @@ describe("aggregate", () => {
       ["kiyohara", 1, 1, 1],
       ["kiyohara", 2, 2, 1],
       ["endo", 1, 1, 1],
+      ["merged", 1, 1, 1],
     ]);
   });
 

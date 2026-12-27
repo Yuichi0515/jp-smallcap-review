@@ -1,14 +1,15 @@
 import { STATUS_LABELS, type HypothesisStatus } from "@/lib/hypotheses/load";
 
-export type Strategy = "kiyohara" | "endo";
+export type Strategy = "kiyohara" | "endo" | "merged";
 export type Verdict = "hit" | "miss" | "partial";
 
 export const STRATEGY_LABEL: Record<Strategy, string> = {
   kiyohara: "清原流",
   endo: "遠藤流",
+  merged: "合流",
 };
 
-const STRATEGIES: Strategy[] = ["kiyohara", "endo"];
+const STRATEGIES: Strategy[] = ["kiyohara", "endo", "merged"];
 
 export const INSTRUCTION =
   "この集計をもとに、条件のしきい値と重みの改善案を 3 つまで出してください。それぞれ、変える値（今 → 案）、理由、副作用（候補が減る・増えるなど）を書いてください。";

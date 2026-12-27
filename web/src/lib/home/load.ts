@@ -114,10 +114,11 @@ async function loadCandidatePart(supabase: SupabaseClient) {
   if (runDate) {
     const cnt = await supabase
       .from("candidates")
-      .select("code", { count: "exact", head: true })
+      .select("code")
       .eq("run_date", runDate);
     if (cnt.error) throw new Error(`候補の数を読めませんでした: ${cnt.error.message}`);
-    candidateCount = cnt.count ?? 0;
+    // 同じ銘柄が複数の戦略に入っていても 1 件と数える。
+    candidateCount = new Set(((cnt.data ?? []) as { code: string }[]).map((c) => c.code)).size;
   }
   return { runDate, candidateCount };
 }
