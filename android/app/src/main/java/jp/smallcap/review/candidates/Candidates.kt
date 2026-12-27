@@ -7,10 +7,11 @@ import kotlinx.serialization.json.*
 const val CANDIDATES_LOAD_ERROR = "候補を読み込めませんでした"
 const val CANDIDATES_EMPTY = "まだ候補がありません"
 
-/** Web の STRATEGIES と同じ順（清原流が先頭） */
+/** Web の CANDIDATE_STRATEGIES と同じ順（清原流、遠藤流、合流） */
 enum class Strategy(val key: String, val label: String) {
     KIYOHARA("kiyohara", "清原流"),
     ENDO("endo", "遠藤流"),
+    MERGED("merged", "合流"),
 }
 
 /** 候補 1 行（Web の CandidateRow と同じ項目） */
@@ -68,6 +69,68 @@ fun formatReasons(reasons: JsonElement?): String {
         if (points == null) metric else "$metric（${if (points % 1.0 == 0.0) points.toLong() else points}点）"
     }.joinToString("、")
 }
+
+private val MERGED_METRIC =
+    mapOf(
+        "cash_adjusted_per" to "現金を除いた PER",
+        "future_score" to "将来性",
+        "growth_rate" to "売上成長",
+        "op_growth" to "営業利益成長",
+        "net_cash_ratio" to "ネットキャッシュ比率",
+    )
+
+private val MERGED_PENALTY =
+    mapOf(
+        "net_cash_ratio" to "ネットキャッシュ比率が下限未満",
+        "growth_rate" to "売上成長が下限未満",
+        "op_growth" to "営業利益成長が下限未満",
+        "per" to "PER が出せない",
+        "burning_cash" to "現金が減っている",
+        "op_loss_streak" to "営業赤字が続いている",
+        "overheated" to "市場が過熱",
+    )
+
+private val MERGED_FUTURE =
+    mapOf(
+        "listed_years" to "上場 5 年以内",
+        "founder_active" to "創業社長",
+        "owner_ratio" to "オーナーの持ち株が多い",
+        "uptrend" to "上昇トレンド",
+        "average_age" to "平均年齢が若い",
+    )
+
+/** 点数。小数 1 桁まで、マイナスは「−」 */
+private fun signedPoints(points: Double): String {
+    val t = trim(Math.abs(points))
+    return if (points < 0 && t != "0") "−${t}点" else "${t}点"
+}
+
+/** Web の formatMergedReasons と同じ。合流戦略の選定理由を日本語 1 行にする。形が違う要素は読み飛ばす */
+fun formatMergedReasons(reasons: JsonElement?): String {
+    if (reasons !is JsonArray) return ""
+    val scored = mutableListOf<String>()
+    val future = mutableListOf<String>()
+    for (r in reasons) {
+        val obj = r as? JsonObject ?: continue
+        val metric = (obj["metric"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+        val kind = (obj["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val result = (obj["result"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        when (kind) {
+            "future" -> if (result == "当てはまる") future.add(MERGED_FUTURE[metric] ?: metric)
+            "metric", "penalty" -> {
+                val label = (if (kind == "metric") MERGED_METRIC else MERGED_PENALTY)[metric] ?: metric
+                val points = (obj["points"] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content?.toDoubleOrNull()
+                scored.add(if (points == null || !points.isFinite()) label else "$label ${signedPoints(points)}")
+            }
+        }
+    }
+    val main = scored.joinToString("、")
+    return if (future.isEmpty()) main else "$main／将来性: ${future.joinToString("、")}"
+}
+
+/** 戦略に合った形で選定理由を出す */
+fun formatReasonsFor(strategy: Strategy, reasons: JsonElement?): String =
+    if (strategy == Strategy.MERGED) formatMergedReasons(reasons) else formatReasons(reasons)
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 private fun JsonObject.num(key: String): Double? = str(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }

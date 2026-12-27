@@ -80,7 +80,43 @@ class CandidatesTest {
         assertEquals(listOf("2026-12-18", "2026-12-18", 1), listOf(r.runDate, api.date, r.rows.size))
         assertEquals(CandidatesResult(null, emptyList()), loadCandidates(FakeApi(latest = "[]"), Strategy.KIYOHARA).getOrThrow())
         assertEquals("まだ候補がありません", CANDIDATES_EMPTY)
-        assertEquals(listOf("kiyohara", "endo"), Strategy.entries.map { it.key })
+        assertEquals(listOf("kiyohara", "endo", "merged"), Strategy.entries.map { it.key })
+        assertEquals(listOf("清原流", "遠藤流", "合流"), Strategy.entries.map { it.label })
+    }
+
+    @Test
+    fun `合流を選ぶと merged で読む`() {
+        val api = FakeApi()
+        loadCandidates(api, Strategy.MERGED).getOrThrow()
+        assertEquals(Strategy.MERGED, api.strategy)
+    }
+
+    @Test
+    fun `合流の選定理由は Web と同じ日本語の形で出す`() {
+        val json =
+            Json.parseToJsonElement(
+                "[{\"kind\":\"metric\",\"metric\":\"cash_adjusted_per\",\"points\":27.5}," +
+                    "{\"kind\":\"metric\",\"metric\":\"future_score\",\"points\":21}," +
+                    "{\"kind\":\"penalty\",\"metric\":\"growth_rate\",\"points\":-10}," +
+                    "{\"kind\":\"future\",\"metric\":\"listed_years\",\"result\":\"当てはまる\"}," +
+                    "{\"kind\":\"future\",\"metric\":\"founder_active\",\"result\":\"当てはまる\"}," +
+                    "{\"kind\":\"future\",\"metric\":\"uptrend\",\"result\":\"当てはまらない\"},1,null]",
+            )
+        assertEquals(
+            "現金を除いた PER 27.5点、将来性 21点、売上成長が下限未満 −10点／将来性: 上場 5 年以内、創業社長",
+            formatMergedReasons(json),
+        )
+        assertEquals("", formatMergedReasons(null))
+        assertEquals("", formatMergedReasons(Json.parseToJsonElement("{}")))
+        assertEquals("foo", formatMergedReasons(Json.parseToJsonElement("[{\"kind\":\"metric\",\"metric\":\"foo\"}]")))
+    }
+
+    @Test
+    fun `清原流と遠藤流の選定理由は今までどおり`() {
+        val json = Json.parseToJsonElement("[{\"metric\":\"pbr\",\"points\":2}]")
+        assertEquals("pbr（2点）", formatReasonsFor(Strategy.KIYOHARA, json))
+        assertEquals("pbr（2点）", formatReasonsFor(Strategy.ENDO, json))
+        assertEquals("", formatReasonsFor(Strategy.MERGED, json))
     }
 
     @Test

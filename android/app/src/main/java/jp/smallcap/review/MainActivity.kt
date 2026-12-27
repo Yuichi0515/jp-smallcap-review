@@ -208,7 +208,7 @@ fun App(
             val candidatesState by candidatesViewModel.state.collectAsState()
             val row = candidatesState.result?.rows?.firstOrNull { it.code == openCode }
             Column(Modifier.fillMaxSize().padding(padding)) {
-                CandidateDetailScreen(row, BuildConfig.WEB_URL) { candidateCode = null }
+                CandidateDetailScreen(row, BuildConfig.WEB_URL, { candidateCode = null }, candidatesState.strategy)
             }
             return@Scaffold
         }
