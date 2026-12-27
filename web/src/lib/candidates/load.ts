@@ -13,6 +13,20 @@ export function parseStrategy(value: string | string[] | undefined): Strategy {
   return value === "endo" ? "endo" : "kiyohara";
 }
 
+/** 候補の画面の戦略。チューニングの STRATEGIES に合流を足したもの（清原流、遠藤流、合流の順）。 */
+export const CANDIDATE_STRATEGIES = [...STRATEGIES, "merged"] as const;
+export type CandidateStrategy = (typeof CANDIDATE_STRATEGIES)[number];
+
+export const CANDIDATE_STRATEGY_LABELS: Record<CandidateStrategy, string> = {
+  ...STRATEGY_LABELS,
+  merged: "合流",
+};
+
+/** 候補の画面の strategy を検証する。不正・未指定は清原流。 */
+export function parseCandidateStrategy(value: string | string[] | undefined): CandidateStrategy {
+  return value === "merged" ? "merged" : parseStrategy(value);
+}
+
 export type CandidateRow = {
   code: string;
   name: string | null;
@@ -78,7 +92,7 @@ export function buildRows(candidates: RawCandidate[], metrics: RawMetric[]): Can
 /** 戦略ごとに最新の run_date の候補を取り、同じ日の metrics_daily と合わせる。 */
 export async function loadCandidates(
   supabase: SupabaseClient,
-  strategy: Strategy,
+  strategy: CandidateStrategy,
 ): Promise<CandidatesResult> {
   const latest = await supabase
     .from("candidates")

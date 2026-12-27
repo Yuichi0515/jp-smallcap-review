@@ -94,7 +94,10 @@ describe("loadHome", () => {
       ],
       candidates: [
         { data: [{ run_date: "2026-12-11" }], error: null },
-        { count: 7, error: null },
+        {
+          data: ["1111", "2222", "2222", "3333", "4444", "5555", "5555"].map((code) => ({ code })),
+          error: null,
+        },
       ],
     });
     const home = await loadHome(client);
@@ -103,7 +106,8 @@ describe("loadHome", () => {
     expect(home.capital).toBe(200000);
     expect(home.maxPositions).toBe(5);
     expect(home.runDate).toBe("2026-12-11");
-    expect(home.candidateCount).toBe(7);
+    // 同じ銘柄が複数の戦略に入っていても 1 件と数える（7 行 → 5 銘柄）
+    expect(home.candidateCount).toBe(5);
     expect(home.holdings[1].close).toBe(450);
   });
 
