@@ -49,7 +49,7 @@ fun CandidatesScreen(viewModel: CandidatesViewModel, onOpen: (String) -> Unit) {
 
 /** 候補の詳細（閲覧のみ）。端末の戻る操作は MainActivity の BackHandler で onBack と同じ動きにする */
 @Composable
-fun CandidateDetailScreen(row: CandidateRow?, webUrl: String, onBack: () -> Unit) {
+fun CandidateDetailScreen(row: CandidateRow?, webUrl: String, onBack: () -> Unit, strategy: Strategy = Strategy.KIYOHARA) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row {
@@ -69,7 +69,7 @@ fun CandidateDetailScreen(row: CandidateRow?, webUrl: String, onBack: () -> Unit
             Text(CANDIDATES_LOAD_ERROR, color = MaterialTheme.colorScheme.error)
             return@Column
         }
-        detailLines(row).forEach { (label, value) ->
+        detailLines(row, strategy).forEach { (label, value) ->
             Text(label, fontWeight = FontWeight.Bold)
             Text(value)
         }
@@ -77,7 +77,7 @@ fun CandidateDetailScreen(row: CandidateRow?, webUrl: String, onBack: () -> Unit
 }
 
 /** 詳細に出す項目（Web の候補の表と同じ） */
-fun detailLines(r: CandidateRow): List<Pair<String, String>> =
+fun detailLines(r: CandidateRow, strategy: Strategy = Strategy.KIYOHARA):List<Pair<String, String>> =
     listOf(
         "順位" to formatRank(r.rank),
         "銘柄コード" to r.code,
@@ -87,5 +87,5 @@ fun detailLines(r: CandidateRow): List<Pair<String, String>> =
         "20日平均売買代金" to formatYenJa(r.avgTurnover20d),
         "清原流の判定" to (r.kiyoharaLevel ?: NO_VALUE),
         "市場の体温" to (r.temperature ?: NO_VALUE),
-        "選定理由" to formatReasons(r.reasons),
+        "選定理由" to formatReasonsFor(strategy, r.reasons),
     )
