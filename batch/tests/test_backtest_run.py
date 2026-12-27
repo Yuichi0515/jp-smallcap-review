@@ -7,6 +7,7 @@ import datetime as dt
 import pytest
 
 from jpsc.backtest import run as bt_run
+from jpsc.screening import merged_attrs
 
 DATES = [f"2026-01-{d:02d}" for d in range(5, 10)]  # 5 営業日
 TRAIN = DATES[:2]
@@ -184,7 +185,7 @@ def test_指標と終値は営業日ごとにeqで読む(monkeypatch):
 
 def test_一時的な失敗は3回まで再試行する(monkeypatch):
     """条件: 1 回の問い合わせが失敗しても 3 回まで待って再試行し、3 回目も失敗したら例外。"""
-    monkeypatch.setattr(bt_run.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(merged_attrs.time, "sleep", lambda _s: None)
     calls = []
 
     def flaky():

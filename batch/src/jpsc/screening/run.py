@@ -203,6 +203,53 @@ def _count_overheated(
     )
 
 
+def _merged_rows(
+    supabase: Any, rows: Sequence[dict[str, Any]], universe: dict[str, Any], run_date: str
+) -> list[dict[str, Any]]:
+    """読み済みの行を使い、合流のユニバースに入る銘柄だけ日足の本数と属性を付ける。"""
+    from jpsc.screening.merged_attrs import MergedAttrs
+
+    # 日足の本数の条件だけ外して判定し、通った銘柄だけ本数を数える
+    relaxed = {**universe, "min_price_days": 0}
+    attrs = MergedAttrs(supabase)
+    out = []
+    for r in rows:
+        row = dict(r)
+        if _exclusion_reason(row, relaxed) is None:
+            if not row.get("price_days"):
+                row["price_days"] = _count_price_days(supabase, row["code"], run_date)
+            row.update(attrs.attrs(row["code"], run_date))
+        else:
+            row["price_days"] = 0
+        out.append(row)
+    return out
+
+
+def run_merged(supabase: Any, user_id: str, run_date: str, rows: Sequence[dict[str, Any]]) -> None:
+    """有効な合流の条件があれば、合流の候補を保存する。条件は作らない。"""
+    from jpsc.screening.merged import merge_merged_params, screen_merged
+
+    res = (
+        supabase.table("screening_conditions")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("strategy", "merged")
+        .eq("is_active", True)
+        .execute()
+    )
+    found = res.data or []
+    if not found:
+        print("合流: 有効な条件がないため飛ばします")
+        return
+    condition = found[0]
+    params = condition.get("params") or {}
+    universe = merge_merged_params(params)["universe"]
+    merged_rows = _merged_rows(supabase, rows, universe, run_date)
+    result = screen_merged(merged_rows, params)
+    save_candidates(supabase, user_id, run_date, "merged", condition.get("id"), result.merged)
+    print(f"候補（merged）: {len(result.merged)} 件")
+
+
 def run(supabase: Any, run_date: str) -> int:
     """1 日分のスクリーニングを保存する。終了コードを返す。"""
     try:
@@ -229,6 +276,10 @@ def run(supabase: Any, run_date: str) -> int:
     print(f"候補（endo）: {len(result.endo)} 件")
     overheated = _count_overheated(rows, result, merge_params(params)["endo"])
     print(f"遠藤流で過熱のため外れた: {overheated} 件")
+    try:
+        run_merged(supabase, user_id, run_date, rows)
+    except Exception as e:  # 合流の失敗で清原流と遠藤流の結果を巻き込まない
+        print(f"合流: 失敗しました（{type(e).__name__}）", file=sys.stderr)
     return 0
 
 
