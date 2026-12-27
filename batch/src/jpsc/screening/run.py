@@ -278,7 +278,7 @@ def run(supabase: Any, run_date: str) -> int:
     print(f"遠藤流で過熱のため外れた: {overheated} 件")
     try:
         run_merged(supabase, user_id, run_date, rows)
-    except Exception as e:  # 合流の失敗で清原流と遠藤流の結果を巻き込まない
+    except Exception as e:  # noqa: BLE001  合流の失敗で清原流と遠藤流の結果を巻き込まない
         print(f"合流: 失敗しました（{type(e).__name__}）", file=sys.stderr)
     return 0
 
