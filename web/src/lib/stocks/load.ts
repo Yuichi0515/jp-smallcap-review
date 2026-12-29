@@ -25,6 +25,8 @@ export type StockMetrics = {
   position52w: number | null;
   netCashUltimate: number | null;
   netCashRatio: number | null;
+  /** ネットキャッシュに使った決算の期末日（YYYY-MM-DD）。無ければ null */
+  netCashAsOf: string | null;
   kiyoharaLevel: string | null;
   flags: string[];
 };
@@ -63,6 +65,11 @@ function toFlags(v: unknown): string[] {
   return v.map((f) => (typeof f === "string" ? f : JSON.stringify(f)));
 }
 
+/** 日付列（YYYY-MM-DD）を文字列で返す。空や日付でない値は null。 */
+export function asOfDate(v: unknown): string | null {
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
+}
+
 export function buildMetrics(row: Row | undefined): StockMetrics | null {
   if (!row) return null;
   return {
@@ -80,6 +87,7 @@ export function buildMetrics(row: Row | undefined): StockMetrics | null {
     position52w: num(row.position_52w),
     netCashUltimate: num(row.net_cash_ultimate),
     netCashRatio: num(row.net_cash_ratio),
+    netCashAsOf: asOfDate(row.net_cash_as_of),
     kiyoharaLevel: (row.kiyohara_level as string | null) ?? null,
     flags: toFlags(row.flags),
   };

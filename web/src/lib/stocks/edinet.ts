@@ -1,11 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatYen } from "@/lib/candidates/format";
+import { asOfDate } from "./load";
 
 /** 画面に出す文字列にそろえた EDINET の指標。 */
 export type EdinetView = {
   metricDate: string;
   ncRealistic: string;
   ncRatioRealistic: string;
+  /** ネットキャッシュに使った決算の期末日（YYYY-MM-DD）。無ければ null */
+  netCashAsOf: string | null;
   adjustedPer: string;
   kiyoharaLevel: string;
   inventoryRatio: string;
@@ -55,6 +58,7 @@ export function buildEdinetView(row: Row | undefined): EdinetView | null {
     metricDate: String(row.metric_date),
     ncRealistic: formatYen(num(row.nc_realistic)),
     ncRatioRealistic: pct(row.nc_ratio_realistic),
+    netCashAsOf: asOfDate(row.net_cash_as_of),
     adjustedPer: per === null ? "-" : per.toFixed(2),
     kiyoharaLevel: level === null ? "-" : (KIYOHARA_LABELS[level] ?? level),
     inventoryRatio: pct(row.inventory_ratio),

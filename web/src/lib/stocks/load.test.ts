@@ -73,6 +73,14 @@ describe("buildMetrics", () => {
     expect(m.per).toBeNull();
     expect(m.flags).toEqual([]);
   });
+
+  it("net_cash_as_of が 2026-06-30 のとき netCashAsOf は「2026-06-30」、無いとき null", () => {
+    expect(buildMetrics({ metric_date: "2026-12-10", net_cash_as_of: "2026-06-30" })!.netCashAsOf).toBe(
+      "2026-06-30",
+    );
+    expect(buildMetrics({ metric_date: "2026-12-10", net_cash_as_of: null })!.netCashAsOf).toBeNull();
+    expect(buildMetrics({ metric_date: "2026-12-10" })!.netCashAsOf).toBeNull();
+  });
 });
 
 describe("buildPrices", () => {
