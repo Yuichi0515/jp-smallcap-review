@@ -18,7 +18,7 @@ export function AnalysisReports({
   hypotheses: HypothesisOption[];
 }) {
   return (
-    <section>
+    <section id="analysis">
       <h2>AI 分析レポート</h2>
       <p>claude.ai で分析した結果を貼り付けて保存します。</p>
       <ReportForm code={code} hypotheses={hypotheses} />
