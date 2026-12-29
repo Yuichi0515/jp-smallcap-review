@@ -8,6 +8,7 @@ import {
 } from "@/lib/candidates/load";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
+import { TodayTargets } from "./today-targets";
 
 /** 候補の画面。戦略ごとに最新の実行日の候補を順位順に出す。 */
 export default async function CandidatesPage({
@@ -22,6 +23,7 @@ export default async function CandidatesPage({
   return (
     <main>
       <h1>候補</h1>
+      <TodayTargets />
       <nav aria-label="戦略">
         {CANDIDATE_STRATEGIES.map((s) => (
           <Link
