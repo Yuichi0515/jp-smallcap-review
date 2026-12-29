@@ -99,6 +99,7 @@ def fin(disclosed, period="FY", **kw):
         "disclosed_date": disclosed,
         "period_type": period,
         "shares_outstanding": 1_000_000,
+        "total_assets": 5000,
         "sales": 1000,
         "net_profit": 100,
     }

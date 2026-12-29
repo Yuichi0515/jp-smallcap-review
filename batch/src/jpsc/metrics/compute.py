@@ -9,12 +9,14 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from jpsc.metrics.disclosure import resolve_latest
 from jpsc.metrics.temperature import avg_turnover_20d, calc_temperature
 from jpsc.metrics.valuation import calc_valuation
 
 DEFAULT_MAX_MARKET_CAP = 30_000_000_000  # 300 億円
 MAX_MARKET_CAP_ENV = "METRICS_MAX_MARKET_CAP"
 PRICE_DAYS = 250  # 52 週レンジと 25 日線のために読む営業日数
+FINANCIALS_LIMIT = 100  # 最新の開示と現金の決算を選ぶために読む決算の数
 PAGE_SIZE = 1000  # Supabase の REST が 1 回で返す上限
 
 
@@ -59,17 +61,16 @@ def fetch_prices(
 def fetch_financials(
     supabase: Any, code: str, metric_date: str
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-    """対象日までに開示された決算のうち、最新の開示と、FY の新しい 2 つを返す。"""
-
-    def query(limit: int, period_type: str | None) -> list[dict[str, Any]]:
-        q = supabase.table("financial_statements").select("*").eq("code", code)
-        if period_type:
-            q = q.eq("period_type", period_type)
-        res = q.lte("disclosed_date", metric_date).order("disclosed_date", desc=True).limit(limit)
-        return res.execute().data or []
-
-    latest = query(1, None)
-    return (latest[0] if latest else None), query(2, "FY")
+    """対象日までに開示された決算を読み、最新の開示と、FY の新しい 2 つを選んで返す。"""
+    res = (
+        supabase.table("financial_statements")
+        .select("*")
+        .eq("code", code)
+        .lte("disclosed_date", metric_date)
+        .order("disclosed_date", desc=True)
+        .limit(FINANCIALS_LIMIT)
+    )
+    return resolve_latest(res.execute().data or [], metric_date)
 
 
 def build_row(
@@ -99,6 +100,7 @@ def build_row(
         "net_cash_ultimate": val["nc_ultimate"],
         "net_cash_ratio": val["nc_ratio_ultimate"],
         "kiyohara_level": val["kiyohara_level"],
+        "net_cash_as_of": latest.get("net_cash_as_of") if latest else None,
         "flags": val["trap_flags"],
         "avg_turnover_20d": avg_turnover_20d([p.get("turnover") for p in prices]),
         "ma_gap_25d": temp.ma_gap_25d,

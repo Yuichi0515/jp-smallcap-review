@@ -16,6 +16,7 @@ from typing import Any
 from jpsc.config import Config
 from jpsc.edinet_metrics import calc_edinet_metrics, pick_balance
 from jpsc.metrics.compute import PAGE_SIZE
+from jpsc.metrics.disclosure import resolve_latest
 
 TABLE = "metrics_edinet_daily"
 CODE_CHUNK = 200  # in で一度に読む銘柄数
@@ -155,8 +156,7 @@ def build_rows(
     for code in codes:
         try:
             frows = fins.get(code, [])
-            latest = frows[0] if frows else None
-            fy = [r for r in frows if r.get("period_type") == "FY"][:2]
+            latest, fy = resolve_latest(frows, metric_date)
             balance = pick_balance(balances.get(code, []), metric_date)
             hrows = holder_rows.get(code, [])
             holders, holders_doc_id = pick_holders(
@@ -168,6 +168,7 @@ def build_rows(
                     "code": code,
                     "metric_date": metric_date,
                     **metrics,
+                    "net_cash_as_of": latest.get("net_cash_as_of") if latest else None,
                     "balance_doc_id": balance["doc_id"] if balance else None,
                     "holders_doc_id": holders_doc_id,
                 }
