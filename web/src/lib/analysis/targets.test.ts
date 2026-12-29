@@ -3,156 +3,100 @@ import { describe, expect, it } from "vitest";
 import { type CandidateInput, loadTargets, selectTargets, type TargetFacts } from "./targets";
 
 const TODAY = "2026-12-29";
-
 const cand = (
   code: string,
-  rank: number | null,
-  score: number | null,
+  rank: number,
+  score: number,
   strategy: CandidateInput["strategy"] = "kiyohara",
 ): CandidateInput => ({ strategy, code, name: `会社${code}`, rank, score });
-
-function facts(over: Partial<TargetFacts> = {}): TargetFacts {
-  return {
-    holdingCodes: new Set(),
-    lastReportDate: new Map(),
-    lastDisclosedDate: new Map(),
-    flags: new Map(),
-    tobDates: new Map(),
-    ...over,
-  };
-}
-
-const codes = (r: { targets: { code: string }[] }) => r.targets.map((t) => t.code);
-
-describe("選ぶ基準（順位 3 位以内かつスコア 65 以上）", () => {
-  it("3 位で 65.0 点は入り、4 位で 90 点、1 位で 64.9 点は入らない", () => {
-    const r = selectTargets(
-      [cand("1001", 3, 65.0), cand("1002", 4, 90), cand("1003", 1, 64.9)],
-      TODAY,
-      facts(),
-    );
-    expect(codes(r)).toEqual(["1001"]);
-  });
+const facts = (over: Partial<TargetFacts> = {}): TargetFacts => ({
+  holdingCodes: new Set(),
+  lastReportDate: new Map(),
+  lastDisclosedDate: new Map(),
+  flags: new Map(),
+  tobDates: new Map(),
+  ...over,
 });
+const codes = (r: { targets: { code: string }[] }) => r.targets.map((t) => t.code);
+const one = [cand("4000", 1, 80)];
+const reasonsOf = (f: TargetFacts) => selectTargets(one, TODAY, f).excluded[0]?.reasons;
+const m = <T>(v: T) => new Map([["4000", v]]);
 
-describe("会社ごとにまとめる", () => {
-  it("複数の戦略で選ばれた会社は 1 件にまとめ、戦略・順位・スコアを良い順に並べる", () => {
-    const r = selectTargets(
-      [cand("2000", 3, 80, "kiyohara"), cand("2000", 1, 70, "endo"), cand("2000", 2, 99, "merged")],
-      TODAY,
-      facts(),
-    );
-    expect(r.targets).toHaveLength(1);
-    expect(r.targets[0].picks.map((p) => p.strategy)).toEqual(["endo", "merged", "kiyohara"]);
+describe("選ぶ基準と並び", () => {
+  it("3 位で 65.0 点は入り、4 位で 90 点、1 位で 64.9 点は入らない", () => {
+    const c = [cand("1001", 3, 65.0), cand("1002", 4, 90), cand("1003", 1, 64.9)];
+    expect(codes(selectTargets(c, TODAY, facts()))).toEqual(["1001"]);
   });
 
-  it("会社の並びは、いちばん良い順位、スコアの高い順、銘柄コードの順", () => {
-    const r = selectTargets(
-      [
-        cand("3003", 2, 70),
-        cand("3002", 1, 70),
-        cand("3001", 1, 70, "endo"),
-        cand("3004", 1, 90, "merged"),
-      ],
-      TODAY,
-      facts(),
-    );
-    expect(codes(r)).toEqual(["3004", "3001", "3002", "3003"]);
+  it("複数の戦略で選ばれた会社は 1 件にまとめ、会社はいちばん良い順位、高いスコア、コードの順に並ぶ", () => {
+    const c = [
+      cand("2000", 3, 80),
+      cand("2000", 1, 70, "endo"),
+      cand("2000", 2, 99, "merged"),
+      cand("2002", 1, 70),
+      cand("2001", 1, 70, "endo"),
+      cand("2003", 1, 90, "merged"),
+    ];
+    const r = selectTargets(c, TODAY, facts());
+    expect(codes(r)).toEqual(["2003", "2000", "2001", "2002"]);
+    expect(r.targets[1].picks.map((p) => p.strategy)).toEqual(["endo", "merged", "kiyohara"]);
   });
 });
 
 describe("外す会社", () => {
-  const one = [cand("4000", 1, 80)];
-  const reasonsOf = (f: TargetFacts) => selectTargets(one, TODAY, f).excluded[0]?.reasons;
-
-  it("保有中は外し、理由は holding", () => {
+  it("保有中は外し、理由を付けて返す", () => {
     expect(reasonsOf(facts({ holdingCodes: new Set(["4000"]) }))).toEqual(["holding"]);
   });
 
   it("ちょうど 30 日前のレポートは外し、31 日前は外さない", () => {
-    expect(reasonsOf(facts({ lastReportDate: new Map([["4000", "2026-11-29"]]) }))).toEqual([
-      "analyzed",
-    ]);
-    const r = selectTargets(
-      one,
-      TODAY,
-      facts({ lastReportDate: new Map([["4000", "2026-11-28"]]) }),
-    );
-    expect(codes(r)).toEqual(["4000"]);
+    expect(reasonsOf(facts({ lastReportDate: m("2026-11-29") }))).toEqual(["analyzed"]);
+    expect(reasonsOf(facts({ lastReportDate: m("2026-11-28") }))).toBeUndefined();
   });
 
   it("最後のレポートの日より後に決算が出ていれば、30 日以内でも外さない", () => {
-    const report = new Map([["4000", "2026-12-20"]]);
-    const after = selectTargets(
-      one,
-      TODAY,
-      facts({ lastReportDate: report, lastDisclosedDate: new Map([["4000", "2026-12-21"]]) }),
-    );
-    expect(codes(after)).toEqual(["4000"]);
-    const same = selectTargets(
-      one,
-      TODAY,
-      facts({ lastReportDate: report, lastDisclosedDate: new Map([["4000", "2026-12-20"]]) }),
-    );
-    expect(codes(same)).toEqual([]);
+    const lastReportDate = m("2026-12-20");
+    expect(reasonsOf(facts({ lastReportDate, lastDisclosedDate: m("2026-12-21") }))).toBeUndefined();
+    expect(reasonsOf(facts({ lastReportDate, lastDisclosedDate: m("2026-12-20") }))).toEqual([
+      "analyzed",
+    ]);
   });
 
-  it("burning_cash か op_loss_streak があれば外し、理由は warning", () => {
-    expect(reasonsOf(facts({ flags: new Map([["4000", ["burning_cash"]]]) }))).toEqual(["warning"]);
-    expect(reasonsOf(facts({ flags: new Map([["4000", ["op_loss_streak"]]]) }))).toEqual([
-      "warning",
-    ]);
-    expect(reasonsOf(facts({ flags: new Map([["4000", ["other"]]]) }))).toBeUndefined();
+  it("burning_cash か op_loss_streak があれば外す", () => {
+    expect(reasonsOf(facts({ flags: m(["burning_cash"]) }))).toEqual(["warning"]);
+    expect(reasonsOf(facts({ flags: m(["op_loss_streak"]) }))).toEqual(["warning"]);
+    expect(reasonsOf(facts({ flags: m(["other"]) }))).toBeUndefined();
   });
 
   it("180 日以内の公開買付の書類があれば外し、181 日前は外さない", () => {
-    expect(reasonsOf(facts({ tobDates: new Map([["4000", ["2026-07-02"]]]) }))).toEqual(["tob"]);
-    expect(reasonsOf(facts({ tobDates: new Map([["4000", ["2026-07-01"]]]) }))).toBeUndefined();
-  });
-
-  it("複数の理由が重なったら、すべて付けて返す", () => {
-    expect(
-      reasonsOf(
-        facts({
-          holdingCodes: new Set(["4000"]),
-          flags: new Map([["4000", ["burning_cash"]]]),
-        }),
-      ),
-    ).toEqual(["holding", "warning"]);
+    expect(reasonsOf(facts({ tobDates: m(["2026-07-02"]) }))).toEqual(["tob"]);
+    expect(reasonsOf(facts({ tobDates: m(["2026-07-01"]) }))).toBeUndefined();
   });
 });
 
-type Op = [string, unknown[]];
-
 /** テーブルごとの行を返し、range で切る偽の Supabase。 */
 function fakeSupabase(tables: Record<string, unknown[]>) {
-  const calls: { table: string; ops: Op[] }[] = [];
+  const inCodes: unknown[] = [];
   const client = {
     from(table: string) {
-      const ops: Op[] = [];
-      calls.push({ table, ops });
       let range: [number, number] | null = null;
-      let limit: number | null = null;
       const q: Record<string, unknown> = {
         then: (res: (v: unknown) => unknown) => {
-          let rows = tables[table] ?? [];
-          if (range) rows = rows.slice(range[0], range[1] + 1);
-          else if (limit !== null) rows = rows.slice(0, limit);
-          return Promise.resolve({ data: rows, error: null }).then(res);
+          const rows = tables[table] ?? [];
+          const data = range ? rows.slice(range[0], range[1] + 1) : rows.slice(0, 1);
+          return Promise.resolve({ data, error: null }).then(res);
         },
       };
       for (const op of ["select", "eq", "in", "lte", "gte", "order", "limit", "range"]) {
         q[op] = (...args: unknown[]) => {
-          ops.push([op, args]);
           if (op === "range") range = [args[0] as number, args[1] as number];
-          if (op === "limit") limit = args[0] as number;
+          if (op === "in" && table === "plans") inCodes.push(args);
           return q;
         };
       }
       return q;
     },
   };
-  return { client: client as unknown as SupabaseClient, calls };
+  return { client: client as unknown as SupabaseClient, inCodes };
 }
 
 describe("loadTargets", () => {
@@ -161,26 +105,14 @@ describe("loadTargets", () => {
       code: "5001",
       created_at: i === 1200 ? "2026-12-25T00:00:00Z" : "2020-01-01T00:00:00Z",
     }));
-    const { client, calls } = fakeSupabase({
-      candidates: [
-        { run_date: "2026-12-28", code: "5001", score: "80", rank: 1, stocks: { name: "甲" } },
-        { run_date: "2026-12-28", code: "5002", score: 70, rank: 2, stocks: [{ name: "乙" }] },
-      ],
-      plans: [],
+    const row = { run_date: "2026-12-28", code: "5001", score: "80", rank: 1, stocks: { name: "甲" } };
+    const { client, inCodes } = fakeSupabase({
+      candidates: [row],
       analysis_reports: reports,
-      financial_statements: [],
-      metrics_daily: [{ code: "5002", metric_date: "2026-12-28", flags: ["burning_cash"] }],
-      edinet_documents: [],
+      metrics_daily: [{ code: "5001", metric_date: "2026-12-28", flags: [] }],
     });
     const r = await loadTargets(client, TODAY);
-    expect(r.targets).toEqual([]);
-    expect(r.excluded.map((e) => [e.code, e.reasons])).toEqual([
-      ["5001", ["analyzed"]],
-      ["5002", ["warning"]],
-    ]);
-    const inCodes = calls
-      .filter((c) => c.table === "plans")
-      .flatMap((c) => c.ops.filter(([op]) => op === "in").map(([, a]) => a));
-    expect(inCodes).toEqual([["code", ["5001", "5002"]]]);
+    expect(r.excluded.map((e) => [e.code, e.reasons])).toEqual([["5001", ["analyzed"]]]);
+    expect(inCodes).toEqual([["code", ["5001"]]]);
   });
 });

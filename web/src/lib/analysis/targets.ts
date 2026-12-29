@@ -19,13 +19,6 @@ export const TARGET_CRITERIA = {
 
 export type ExcludeReason = "holding" | "analyzed" | "warning" | "tob";
 
-export const EXCLUDE_REASON_LABELS: Record<ExcludeReason, string> = {
-  holding: "保有中",
-  analyzed: "分析済み",
-  warning: "警告あり",
-  tob: "公開買付",
-};
-
 /** 戦略ごとの最新 run_date の候補 1 行。 */
 export type CandidateInput = {
   strategy: CandidateStrategy;
@@ -81,10 +74,9 @@ function isPicked(c: CandidateInput): c is CandidateInput & { rank: number; scor
 export function pickCompanies(candidates: CandidateInput[]): TargetCompany[] {
   const byCode = new Map<string, TargetCompany>();
   for (const c of candidates.filter(isPicked)) {
-    const entry = byCode.get(c.code) ?? { code: c.code, name: c.name, picks: [] };
-    entry.name = entry.name ?? c.name;
-    entry.picks.push({ strategy: c.strategy, rank: c.rank, score: c.score });
-    byCode.set(c.code, entry);
+    const e = byCode.get(c.code) ?? { code: c.code, name: c.name, picks: [] };
+    e.picks.push({ strategy: c.strategy, rank: c.rank, score: c.score });
+    byCode.set(c.code, { ...e, name: e.name ?? c.name });
   }
   const order = (s: CandidateStrategy) => CANDIDATE_STRATEGIES.indexOf(s);
   for (const e of byCode.values()) {
@@ -94,7 +86,7 @@ export function pickCompanies(candidates: CandidateInput[]): TargetCompany[] {
     (a, b) =>
       a.picks[0].rank - b.picks[0].rank ||
       b.picks[0].score - a.picks[0].score ||
-      (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+      a.code.localeCompare(b.code),
   );
 }
 
@@ -105,16 +97,11 @@ export function excludeReasons(code: string, today: string, facts: TargetFacts):
 
   const reportDate = facts.lastReportDate.get(code);
   if (reportDate && daysBetween(today, reportDate) <= TARGET_CRITERIA.reportWindowDays) {
-    const disclosed = facts.lastDisclosedDate.get(code);
-    const newerEarnings = disclosed !== undefined && disclosed > reportDate;
-    if (!newerEarnings) reasons.push("analyzed");
+    // 最後のレポートの日より後に決算が出ていれば、もう一度分析する
+    if (!((facts.lastDisclosedDate.get(code) ?? "") > reportDate)) reasons.push("analyzed");
   }
-
-  const flags = facts.flags.get(code) ?? [];
-  if (flags.some((f) => (TARGET_CRITERIA.warningFlags as readonly string[]).includes(f))) {
-    reasons.push("warning");
-  }
-
+  const bad: readonly string[] = TARGET_CRITERIA.warningFlags;
+  if ((facts.flags.get(code) ?? []).some((f) => bad.includes(f))) reasons.push("warning");
   const tob = facts.tobDates.get(code) ?? [];
   if (tob.some((d) => daysBetween(today, d) <= TARGET_CRITERIA.tobWindowDays)) reasons.push("tob");
   return reasons;
@@ -140,7 +127,7 @@ export function selectTargets(
 
 const PAGE = 1000;
 
-type Page = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+type Page = PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
 /** 1,000 行の上限で欠けないよう、range でページを読み切る。 */
 async function fetchAll(what: string, build: (from: number, to: number) => Page): Promise<unknown[]> {
@@ -148,13 +135,19 @@ async function fetchAll(what: string, build: (from: number, to: number) => Page)
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await build(from, from + PAGE - 1);
     if (error) throw new Error(`${what}を読めませんでした: ${error.message}`);
-    const rows = data ?? [];
+    const rows = (data ?? []) as unknown[];
     all.push(...rows);
     if (rows.length < PAGE) return all;
   }
 }
 
 type Row = Record<string, unknown>;
+
+/** 数値列は文字列で返ることがあるので数値にそろえる。 */
+function num(v: unknown): number | null {
+  const n = v === null || v === undefined ? Number.NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 /** コードごとに、日付の文字列がいちばん新しいものを残す。 */
 function latestBy(rows: Row[], dateOf: (r: Row) => string): Map<string, string> {
@@ -193,14 +186,12 @@ async function loadCandidateInputs(supabase: SupabaseClient): Promise<CandidateI
     );
     for (const r of rows as Row[]) {
       const stock = Array.isArray(r.stocks) ? r.stocks[0] : r.stocks;
-      const score = r.score === null || r.score === undefined ? null : Number(r.score);
-      const rank = r.rank === null || r.rank === undefined ? null : Number(r.rank);
       out.push({
         strategy,
         code: String(r.code),
         name: (stock as { name?: string } | null)?.name ?? null,
-        rank: rank !== null && Number.isFinite(rank) ? rank : null,
-        score: score !== null && Number.isFinite(score) ? score : null,
+        rank: num(r.rank),
+        score: num(r.score),
       });
     }
   }
@@ -213,62 +204,23 @@ export async function loadTargetFacts(
   codes: string[],
   today: string,
 ): Promise<TargetFacts> {
-  if (codes.length === 0) {
-    return {
-      holdingCodes: new Set(),
-      lastReportDate: new Map(),
-      lastDisclosedDate: new Map(),
-      flags: new Map(),
-      tobDates: new Map(),
-    };
-  }
   const tobSince = new Date(Date.parse(`${today}T00:00:00Z`) - TARGET_CRITERIA.tobWindowDays * 86_400_000)
     .toISOString()
     .slice(0, 10);
 
+  type Q = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
+  const read = (what: string, table: string, cols: string, by: string, f?: (q: Q) => Q) =>
+    fetchAll(what, (from, to) => {
+      const q = supabase.from(table).select(cols).in("code", codes) as unknown as Q;
+      return (f ? f(q) : q).order(by, { ascending: false }).range(from, to);
+    });
   const [plans, reports, fins, metrics, tobs] = await Promise.all([
-    fetchAll("保有を", (from, to) =>
-      supabase
-        .from("plans")
-        .select("code")
-        .eq("status", "holding")
-        .in("code", codes)
-        .order("code", { ascending: true })
-        .range(from, to),
-    ),
-    fetchAll("AI 分析レポートを", (from, to) =>
-      supabase
-        .from("analysis_reports")
-        .select("code, created_at")
-        .in("code", codes)
-        .order("created_at", { ascending: false })
-        .range(from, to),
-    ),
-    fetchAll("決算を", (from, to) =>
-      supabase
-        .from("financial_statements")
-        .select("code, disclosed_date")
-        .in("code", codes)
-        .order("disclosed_date", { ascending: false })
-        .range(from, to),
-    ),
-    fetchAll("指標を", (from, to) =>
-      supabase
-        .from("metrics_daily")
-        .select("code, metric_date, flags")
-        .in("code", codes)
-        .order("metric_date", { ascending: false })
-        .range(from, to),
-    ),
-    fetchAll("公開買付の書類を", (from, to) =>
-      supabase
-        .from("edinet_documents")
-        .select("code, submitted_at, withdrawal_status")
-        .in("code", codes)
-        .in("doc_type_code", Object.keys(TOB_DOC_TYPES))
-        .gte("submitted_at", `${tobSince}T00:00:00Z`)
-        .order("submitted_at", { ascending: false })
-        .range(from, to),
+    read("保有を", "plans", "code", "code", (q) => q.eq("status", "holding")),
+    read("AI 分析レポートを", "analysis_reports", "code, created_at", "created_at"),
+    read("決算を", "financial_statements", "code, disclosed_date", "disclosed_date"),
+    read("指標を", "metrics_daily", "code, metric_date, flags", "metric_date"),
+    read("公開買付の書類を", "edinet_documents", "code, submitted_at, withdrawal_status", "submitted_at", (q) =>
+      q.in("doc_type_code", Object.keys(TOB_DOC_TYPES)).gte("submitted_at", `${tobSince}T00:00:00Z`),
     ),
   ]);
 
@@ -305,6 +257,7 @@ export async function loadTargetFacts(
 export async function loadTargets(supabase: SupabaseClient, today: string): Promise<TargetsResult> {
   const candidates = await loadCandidateInputs(supabase);
   const codes = [...new Set(candidates.filter(isPicked).map((c) => c.code))];
+  if (codes.length === 0) return { targets: [], excluded: [] };
   const facts = await loadTargetFacts(supabase, codes, today);
   return selectTargets(candidates, today, facts);
 }
