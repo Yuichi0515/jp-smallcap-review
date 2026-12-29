@@ -15,6 +15,7 @@ from typing import Any
 from jpsc.config import Config
 from jpsc.ingest import prices as ingest_prices
 from jpsc.metrics.compute import PAGE_SIZE, PRICE_DAYS, build_row, max_market_cap_from_env
+from jpsc.metrics.disclosure import resolve_latest
 
 UPSERT_CHUNK = 500
 CODE_ATTEMPTS = 3  # 1 銘柄あたりの試行回数
@@ -76,13 +77,9 @@ def pick_financials(
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """metric_date までに開示された決算から、最新の開示と FY の新しい 2 件を選ぶ。
 
-    `fetch_financials` と同じ選び方。fins は開示日の古い順。
+    `fetch_financials` と同じ `resolve_latest` を使う。
     """
-    visible = [f for f in fins if f["disclosed_date"] <= metric_date]
-    latest = visible[-1] if visible else None
-    fy = [f for f in visible if f.get("period_type") == "FY"][-2:]
-    fy.reverse()
-    return latest, fy
+    return resolve_latest(fins, metric_date)
 
 
 def build_rows(
