@@ -1,11 +1,12 @@
 export const REPORT_MAX_LENGTH = 50000;
 export const SOURCES_MAX = 50;
 
-export const FRAMEWORKS = ["kiyohara", "endo"] as const;
+export const FRAMEWORKS = ["kiyohara", "endo", "merged"] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
 export const FRAMEWORK_LABELS: Record<Framework, string> = {
   kiyohara: "清原流",
   endo: "遠藤流",
+  merged: "合流",
 };
 
 export const VERDICTS = ["buy_now", "watch", "avoid"] as const;
@@ -42,8 +43,31 @@ export function extractSources(body: string): string[] {
   return out;
 }
 
-/** 本文から結論を推測する。手出し無用 → 監視 → 今すぐ買う の順に探し、無ければ null。 */
+const JSON_BLOCK_RE = /```json[ \t]*\r?\n([\s\S]*?)```/g;
+
+/**
+ * 本文の最後の ```json のかたまりから結論を読む。
+ * format が "jpsc-analysis-v1" で verdict が正しいときだけ値を返し、それ以外は null（例外は投げない）。
+ */
+export function parseVerdictJson(body: string): Verdict | null {
+  let last: string | null = null;
+  for (const m of body.matchAll(JSON_BLOCK_RE)) last = m[1];
+  if (last === null) return null;
+  try {
+    const data: unknown = JSON.parse(last);
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+    const { format, verdict } = data as Record<string, unknown>;
+    if (format !== "jpsc-analysis-v1") return null;
+    return (VERDICTS as readonly unknown[]).includes(verdict) ? (verdict as Verdict) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 結論を決める。末尾の JSON が読めればそれを使い、無ければ本文から推測する（手出し無用 → 監視 → 今すぐ買う の順、無ければ null）。 */
 export function guessVerdict(body: string): Verdict | null {
+  const fromJson = parseVerdictJson(body);
+  if (fromJson) return fromJson;
   const order: Verdict[] = ["avoid", "watch", "buy_now"];
   return order.find((v) => body.includes(VERDICT_LABELS[v])) ?? null;
 }
@@ -67,7 +91,7 @@ export function validateReportInput(input: {
   const hypothesisId = str(input.hypothesisId);
   if (!code) return { ok: false, error: "銘柄が見つかりません" };
   if (!(FRAMEWORKS as readonly string[]).includes(framework)) {
-    return { ok: false, error: "分析の視点（清原流・遠藤流）を選んでください" };
+    return { ok: false, error: "分析の視点（清原流・遠藤流・合流）を選んでください" };
   }
   if (!(VERDICTS as readonly string[]).includes(verdict)) {
     return { ok: false, error: "結論を選んでください" };
