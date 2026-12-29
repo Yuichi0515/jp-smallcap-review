@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { extractSources, guessVerdict, REPORT_MAX_LENGTH, validateReportInput } from "./validate";
+import {
+  extractSources,
+  FRAMEWORK_LABELS,
+  FRAMEWORKS,
+  guessVerdict,
+  parseVerdictJson,
+  REPORT_MAX_LENGTH,
+  validateReportInput,
+} from "./validate";
 
 const base = {
   code: "13010",
@@ -72,5 +80,54 @@ describe("guessVerdict", () => {
     expect(guessVerdict("結論はカタリストが出るまで監視")).toBe("watch");
     expect(guessVerdict("手出し無用。今すぐ買うべきではない")).toBe("avoid");
     expect(guessVerdict("結論なし")).toBeNull();
+  });
+});
+
+const fence = (obj: string) => "```json\n" + obj + "\n```";
+const OK = (v: string) => fence(JSON.stringify({ format: "jpsc-analysis-v1", verdict: v }));
+
+describe("視点に合流を足す", () => {
+  it("清原流、遠藤流、合流の順に選べ、「合流」と表示される", () => {
+    expect([...FRAMEWORKS]).toEqual(["kiyohara", "endo", "merged"]);
+    expect(FRAMEWORK_LABELS.merged).toBe("合流");
+  });
+
+  it("merged の入力を受け付ける", () => {
+    expect(validateReportInput({ ...base, framework: "merged" }).ok).toBe(true);
+  });
+});
+
+describe("parseVerdictJson", () => {
+  it("format と verdict が正しければ verdict を返す", () => {
+    expect(parseVerdictJson("本文\n" + OK("watch"))).toBe("watch");
+  });
+
+  it("JSON が無い・壊れている・別の形式・verdict が不正なら null を返し、例外を投げない", () => {
+    expect(parseVerdictJson("本文のみ")).toBeNull();
+    expect(parseVerdictJson(fence("{壊れている"))).toBeNull();
+    expect(parseVerdictJson(fence(JSON.stringify({ format: "other", verdict: "watch" })))).toBeNull();
+    expect(
+      parseVerdictJson(fence(JSON.stringify({ format: "jpsc-analysis-v1", verdict: "hold" }))),
+    ).toBeNull();
+    expect(parseVerdictJson(fence("null"))).toBeNull();
+    expect(parseVerdictJson(fence("[1]"))).toBeNull();
+  });
+
+  it("JSON が複数あるとき、最後のものを使う", () => {
+    expect(parseVerdictJson(OK("avoid") + "\n途中\n" + OK("buy_now"))).toBe("buy_now");
+  });
+});
+
+describe("guessVerdict と JSON", () => {
+  it("JSON が読めたらその verdict を返す", () => {
+    expect(guessVerdict("カタリストが出るまで監視\n" + OK("avoid"))).toBe("avoid");
+  });
+
+  it("本文に「手出し無用」があっても、JSON が buy_now なら「今すぐ買う」になる", () => {
+    expect(guessVerdict("他の銘柄は手出し無用。\n" + OK("buy_now"))).toBe("buy_now");
+  });
+
+  it("JSON が読めないときは本文の言葉から推測する", () => {
+    expect(guessVerdict("手出し無用\n" + fence("{壊れている"))).toBe("avoid");
   });
 });
