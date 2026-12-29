@@ -52,12 +52,12 @@ export type PlanInput = {
 export type PromptInput = {
   /** 基準日（YYYY-MM-DD） */
   date: string;
-  /** 指示文。null なら戦略ごとの既定の文 */
+  /** 画面で選んだ視点。指示文が null のときの既定の文を決める */
+  strategy: CandidateStrategy;
+  /** 指示文。null なら選んだ視点の既定の文 */
   instruction: string | null;
   /** 指示文の版の番号。既定の文なら 0 */
   templateVersion: number;
-  /** 既定の指示文に使う視点。無ければ会社の最初の候補、それも無ければ合流 */
-  strategy?: CandidateStrategy;
   company: PromptCompany;
   holdings: Holding[];
   capital?: number;
@@ -72,6 +72,14 @@ const yen = (v: number | null | undefined): string => (isNum(v) ? formatYen(v) :
 const txt = (v: string | null | undefined): string =>
   v === null || v === undefined || v === "" || v === "-" ? UNKNOWN : v;
 const list = (v: readonly string[]): string => (v.length ? v.join("、") : "なし");
+
+/** 警告の値の日本語。知らない値はそのまま出す */
+export const FLAG_LABELS: Record<string, string> = {
+  burning_cash: "営業 CF が 2 期連続マイナス",
+  no_return: "還元なし",
+  op_loss_streak: "営業赤字の連続",
+};
+const flagList = (v: readonly string[]): string => list(v.map((f) => FLAG_LABELS[f] ?? f));
 const grouped = (n: number): string => n.toLocaleString("ja-JP");
 
 const FUTURE_ITEMS = [
@@ -129,10 +137,10 @@ function metricLines(m: StockMetrics | null): string[] {
     `- 配当利回り: ${pct(m.dividendYield)}、配当性向: ${pct(m.payoutRatio)}`,
     `- 売上成長: ${pct(m.growthRate)}、営業利益成長: ${pct(m.opGrowth)}`,
     `- 20 日平均売買代金: ${yen(m.avgTurnover20d)}`,
-    `- 温度: ${txt(m.temperature)}、52 週の位置: ${pct(m.position52w)}`,
-    `- ネットキャッシュ: ${yen(m.netCashUltimate)}、ネットキャッシュ比率: ${pct(m.netCashRatio)}`,
+    `- 市場の体温: ${txt(m.temperature)}、52 週の位置: ${pct(m.position52w)}`,
+    `- 究極のネットキャッシュ: ${yen(m.netCashUltimate)}、ネットキャッシュ比率: ${pct(m.netCashRatio)}`,
     `- 清原流の水準: ${txt(m.kiyoharaLevel)}`,
-    `- 警告: ${list(m.flags)}`,
+    `- 警告: ${flagList(m.flags)}`,
   ];
 }
 
@@ -141,9 +149,9 @@ function edinetLines(e: EdinetView | null): string[] {
   return [
     `- EDINET の指標の日付: ${e.metricDate}`,
     `- 現実的なネットキャッシュ: ${txt(e.ncRealistic)}（比率 ${txt(e.ncRatioRealistic)}）`,
-    `- 調整後 PER: ${txt(e.adjustedPer)}、清原流の水準: ${txt(e.kiyoharaLevel)}`,
-    `- 棚卸資産比率: ${txt(e.inventoryRatio)}、自己資本比率: ${txt(e.ownerRatio)}`,
-    `- EDINET の警告: ${list(e.flags)}`,
+    `- 修正 PER: ${txt(e.adjustedPer)}、清原流の水準: ${txt(e.kiyoharaLevel)}`,
+    `- 棚卸資産比率: ${txt(e.inventoryRatio)}、オーナー経営の度合い（役員などの持株の割合）: ${txt(e.ownerRatio)}`,
+    `- EDINET の警告: ${flagList(e.flags)}`,
   ];
 }
 
@@ -251,8 +259,8 @@ const example = (version: number): string =>
     "win_condition": "当たりの条件",
     "lose_condition": "外れの条件",
     "biggest_worry": "一番の不安",
-    "win_checks": [{"metric": "price | op_growth | sales_growth", "op": ">= | <=", "value": 0}],
-    "lose_checks": [{"metric": "price | op_growth | sales_growth", "op": ">= | <=", "value": 0}]
+    "win_checks": [{"metric": "price | op_growth | sales_growth", "op": ">= | <=", "value": "price は円、op_growth と sales_growth は 10% なら 0.1"}],
+    "lose_checks": [{"metric": "price | op_growth | sales_growth", "op": ">= | <=", "value": "単位は win_checks と同じ"}]
   },
   "buy_plan": {
     "style": "once | steps",
@@ -285,8 +293,7 @@ function rulesSection(hasInstruction: boolean, version: number): string {
 
 /** 分析用の文章を組み立てる。順番は、指示文、会社のデータ、資金の条件、回答の決まり。 */
 export function buildAnalysisPrompt(input: PromptInput): string {
-  const { company, instruction } = input;
-  const strategy = input.strategy ?? company.picks[0]?.strategy ?? "merged";
+  const { company, instruction, strategy } = input;
   return [
     `## 指示文（基準日 ${input.date}）`,
     instruction ?? DEFAULT_INSTRUCTIONS[strategy],
