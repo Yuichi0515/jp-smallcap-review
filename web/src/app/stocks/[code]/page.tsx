@@ -129,6 +129,12 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
           <dl>
             <dt>究極のネットキャッシュ</dt>
             <dd>{formatYen(m.netCashUltimate)}</dd>
+            {m.netCashAsOf && (
+              <>
+                <dt>現金の時点</dt>
+                <dd>{m.netCashAsOf} 時点の現金</dd>
+              </>
+            )}
             <dt>ネットキャッシュ比率</dt>
             <dd>{fmt(m.netCashRatio)}</dd>
             <dt>判定</dt>
@@ -146,6 +152,12 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         <dl>
           <dt>現実的なネットキャッシュ</dt>
           <dd>{edinet.ncRealistic}</dd>
+          {edinet.netCashAsOf && (
+            <>
+              <dt>現金の時点</dt>
+              <dd>{edinet.netCashAsOf} 時点の現金</dd>
+            </>
+          )}
           <dt>現実的なネットキャッシュ比率</dt>
           <dd>{edinet.ncRatioRealistic}</dd>
           <dt>修正 PER</dt>

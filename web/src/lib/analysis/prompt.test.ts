@@ -72,6 +72,7 @@ describe("会社のデータ", () => {
           position52w: null,
           netCashUltimate: null,
           netCashRatio: null,
+          netCashAsOf: null,
           kiyoharaLevel: null,
           flags: ["burning_cash"],
         },
@@ -101,6 +102,7 @@ describe("会社のデータ", () => {
           position52w: null,
           netCashUltimate: 100,
           netCashRatio: null,
+          netCashAsOf: null,
           kiyoharaLevel: null,
           flags: [],
         },
@@ -119,6 +121,7 @@ describe("会社のデータ", () => {
           metricDate: "2026-12-28",
           ncRealistic: "-",
           ncRatioRealistic: "-",
+          netCashAsOf: null,
           adjustedPer: "8.5",
           kiyoharaLevel: "-",
           inventoryRatio: "-",
@@ -135,6 +138,61 @@ describe("会社のデータ", () => {
     expect(t).not.toContain("調整後 PER");
   });
 
+  it("ネットキャッシュの行に、現金の決算の日付が付く。null のときは「不明」", () => {
+    const metrics = (asOf: string | null) => ({
+      metricDate: "2026-12-28",
+      marketCap: null,
+      per: null,
+      pbr: null,
+      psr: null,
+      dividendYield: null,
+      payoutRatio: null,
+      growthRate: null,
+      opGrowth: null,
+      avgTurnover20d: null,
+      temperature: null,
+      position52w: null,
+      netCashUltimate: 100,
+      netCashRatio: null,
+      netCashAsOf: asOf,
+      kiyoharaLevel: null,
+      flags: [],
+    });
+    const edinet = (asOf: string | null) => ({
+      metricDate: "2026-12-28",
+      ncRealistic: "15億円",
+      ncRatioRealistic: "-",
+      netCashAsOf: asOf,
+      adjustedPer: "-",
+      kiyoharaLevel: "-",
+      inventoryRatio: "-",
+      ownerRatio: "-",
+      flags: [],
+      balanceDocId: "",
+      holdersDocId: "",
+    });
+    const withDate = build({}, { metrics: metrics("2026-06-30"), edinet: edinet("2026-06-30") });
+    expect(withDate).toContain("（2026-06-30 時点の現金）");
+    expect(withDate).toContain("現実的なネットキャッシュ: 15億円（2026-06-30 時点の現金、");
+    const noDate = build({}, { metrics: metrics(null), edinet: edinet(null) });
+    expect(noDate).toContain("（現金の時点: 不明）");
+    expect(noDate).toContain("現実的なネットキャッシュ: 15億円（現金の時点: 不明、");
+  });
+
+  it("回答の決まりに、ネットキャッシュは決算の日付の値だという 1 行が入る", () => {
+    const t = buildAnalysisPrompt({
+      date: "2026-12-28",
+      strategy: "kiyohara",
+      instruction: null,
+      templateVersion: 0,
+      company: empty,
+      holdings: [],
+    });
+    expect(t).toContain(
+      "- ネットキャッシュはこの日付の決算の値です。より新しい決算短信に現金の値があれば、その値と日付を書いてください。",
+    );
+  });
+
   it("警告は日本語で出し、知らない値はそのまま出す", () => {
     const t = build(
       {},
@@ -143,6 +201,7 @@ describe("会社のデータ", () => {
           metricDate: "2026-12-28",
           ncRealistic: "-",
           ncRatioRealistic: "-",
+          netCashAsOf: null,
           adjustedPer: "-",
           kiyoharaLevel: "-",
           inventoryRatio: "-",

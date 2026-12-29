@@ -76,6 +76,12 @@ describe("buildEdinetView", () => {
     expect(buildEdinetView(rowOf({ edinet_flags: ["new_flag"] }))!.flags).toEqual(["new_flag"]);
   });
 
+  it("net_cash_as_of が 2026-06-30 のとき netCashAsOf は「2026-06-30」、null のとき null になる", () => {
+    expect(buildEdinetView(rowOf({ net_cash_as_of: "2026-06-30" }))!.netCashAsOf).toBe("2026-06-30");
+    expect(buildEdinetView(rowOf({ net_cash_as_of: null }))!.netCashAsOf).toBeNull();
+    expect(buildEdinetView(rowOf())!.netCashAsOf).toBeNull();
+  });
+
   it("値が null の項目は「-」と表示される", () => {
     const v = buildEdinetView(
       rowOf({
