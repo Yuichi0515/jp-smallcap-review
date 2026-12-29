@@ -23,23 +23,21 @@ export function initialFramework(picks: TargetPick[]): Framework {
   return sortPicks(picks)[0]?.strategy ?? "merged";
 }
 
-const isFramework = (v: unknown): v is Framework =>
+const isStrategy = (v: string): v is CandidateStrategy =>
+  (CANDIDATE_STRATEGIES as readonly string[]).includes(v);
+const isFramework =(v: unknown): v is Framework =>
   typeof v === "string" && (FRAMEWORKS as readonly string[]).includes(v);
 
 /** 本人の有効な指示文を読む。読めないときは空（既定の文を使う）。画面は止めない。 */
 export async function loadActiveTemplates(supabase: SupabaseClient): Promise<TemplateMap> {
   try {
-    const res = await supabase
-      .from("analysis_templates")
-      .select("framework, version, body")
-      .eq("is_active", true);
-    if (res.error) return {};
+    const q = supabase.from("analysis_templates").select("framework, version, body");
+    const res = await q.eq("is_active", true);
     const out: TemplateMap = {};
-    for (const r of (res.data ?? []) as Record<string, unknown>[]) {
+    for (const r of (res.error ? [] : (res.data ?? [])) as Record<string, unknown>[]) {
       const version = Number(r.version);
       if (!isFramework(r.framework) || typeof r.body !== "string" || r.body === "") continue;
-      if (!Number.isInteger(version) || version < 1) continue;
-      out[r.framework] = { body: r.body, version };
+      if (Number.isInteger(version) && version >= 1) out[r.framework] = { body: r.body, version };
     }
     return out;
   } catch {
@@ -47,10 +45,8 @@ export async function loadActiveTemplates(supabase: SupabaseClient): Promise<Tem
   }
 }
 
-const num = (v: unknown): number | null => {
-  const n = v === null || v === undefined ? Number.NaN : Number(v);
-  return Number.isFinite(n) ? n : null;
-};
+const num = (v: unknown): number | null =>
+  v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v);
 
 /** その会社の、戦略ごとに最新の候補（順位とスコアがあるもの）と、合流の選定理由を読む。 */
 export async function loadCompanyPicks(
@@ -68,15 +64,11 @@ export async function loadCompanyPicks(
   let mergedReasons: unknown = null;
   for (const r of (res.data ?? []) as Record<string, unknown>[]) {
     const strategy = String(r.strategy);
-    if (seen.has(strategy) || !(CANDIDATE_STRATEGIES as readonly string[]).includes(strategy)) {
-      continue;
-    }
+    if (seen.has(strategy) || !isStrategy(strategy)) continue;
     seen.add(strategy);
-    const s = strategy as CandidateStrategy;
-    if (s === "merged") mergedReasons = r.reasons ?? null;
-    const rank = num(r.rank);
-    const score = num(r.score);
-    if (rank !== null && score !== null) picks.push({ strategy: s, rank, score });
+    if (strategy === "merged") mergedReasons = r.reasons ?? null;
+    const [rank, score] = [num(r.rank), num(r.score)];
+    if (rank !== null && score !== null) picks.push({ strategy, rank, score });
   }
   return { picks: sortPicks(picks), mergedReasons };
 }
@@ -108,10 +100,9 @@ export function buildPromptsByFramework(args: {
   holdings: Holding[];
   templates: TemplateMap;
 }): Record<Framework, string> {
-  const out = {} as Record<Framework, string>;
-  for (const f of FRAMEWORKS) {
+  const entries = FRAMEWORKS.map((f) => {
     const t = args.templates[f];
-    out[f] = buildAnalysisPrompt({
+    const prompt = buildAnalysisPrompt({
       date: args.date,
       instruction: t?.body ?? null,
       templateVersion: t?.version ?? 0,
@@ -119,6 +110,7 @@ export function buildPromptsByFramework(args: {
       company: args.company,
       holdings: args.holdings,
     });
-  }
-  return out;
+    return [f, prompt] as const;
+  });
+  return Object.fromEntries(entries) as Record<Framework, string>;
 }
