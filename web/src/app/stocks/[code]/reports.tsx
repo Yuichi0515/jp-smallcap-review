@@ -1,7 +1,7 @@
-import { FRAMEWORK_LABELS, VERDICT_LABELS } from "@/lib/analysis/validate";
+import { FRAMEWORK_LABELS, type Framework, VERDICT_LABELS } from "@/lib/analysis/validate";
 import type { HypothesisOption, ReportRow } from "@/lib/analysis/store";
 import Link from "next/link";
-import { ReportForm } from "./report-form";
+import { AnalysisInput } from "./analysis-input";
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
@@ -12,16 +12,25 @@ export function AnalysisReports({
   code,
   reports,
   hypotheses,
+  prompts,
+  initialFramework,
 }: {
   code: string;
   reports: ReportRow[];
   hypotheses: HypothesisOption[];
+  prompts: Record<Framework, string> | null;
+  initialFramework: Framework;
 }) {
   return (
     <section id="analysis">
       <h2>AI 分析レポート</h2>
       <p>claude.ai で分析した結果を貼り付けて保存します。</p>
-      <ReportForm code={code} hypotheses={hypotheses} />
+      <AnalysisInput
+        code={code}
+        hypotheses={hypotheses}
+        prompts={prompts}
+        initialFramework={initialFramework}
+      />
 
       <h3>過去のレポート（{reports.length} 件）</h3>
       {reports.length === 0 ? (

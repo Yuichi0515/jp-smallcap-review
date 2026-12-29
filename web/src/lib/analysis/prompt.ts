@@ -56,6 +56,8 @@ export type PromptInput = {
   instruction: string | null;
   /** 指示文の版の番号。既定の文なら 0 */
   templateVersion: number;
+  /** 既定の指示文に使う視点。無ければ会社の最初の候補、それも無ければ合流 */
+  strategy?: CandidateStrategy;
   company: PromptCompany;
   holdings: Holding[];
   capital?: number;
@@ -284,7 +286,7 @@ function rulesSection(hasInstruction: boolean, version: number): string {
 /** 分析用の文章を組み立てる。順番は、指示文、会社のデータ、資金の条件、回答の決まり。 */
 export function buildAnalysisPrompt(input: PromptInput): string {
   const { company, instruction } = input;
-  const strategy = company.picks[0]?.strategy ?? "merged";
+  const strategy = input.strategy ?? company.picks[0]?.strategy ?? "merged";
   return [
     `## 指示文（基準日 ${input.date}）`,
     instruction ?? DEFAULT_INSTRUCTIONS[strategy],
