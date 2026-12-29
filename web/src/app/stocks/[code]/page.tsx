@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  buildPromptsByFramework,
+  initialFramework,
+  loadActiveTemplates,
+  loadCompanyPicks,
+  loadPromptHypotheses,
+} from "@/lib/analysis/copy";
 import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
+import { loadHoldings } from "@/lib/plan/store";
 import { computeChartGeometry } from "@/lib/stocks/chart";
 import { loadEdinetMetrics } from "@/lib/stocks/edinet";
-import { loadLargeHoldings, loadShareholders } from "@/lib/stocks/holders";
+import { loadLargeHoldings, loadShareholders, toJstDate } from "@/lib/stocks/holders";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
 import { loadTobDocs } from "@/lib/stocks/tob";
 import { createClient } from "@/lib/supabase/server";
@@ -28,14 +36,52 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
   const supabase = await createClient();
   const d = await loadStockDetail(supabase, decodeURIComponent(code));
   if (!d) notFound();
-  const [reports, hypotheses, edinet, holders, holdings, tobDocs] = await Promise.all([
+  // 分析用の文章の材料は、読めなくても銘柄ページの表示は止めない（null なら文章を出さない）
+  const soft = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+  const [
+    reports,
+    hypotheses,
+    edinet,
+    holders,
+    holdings,
+    tobDocs,
+    companyPicks,
+    templates,
+    ownHoldings,
+    promptHypotheses,
+  ] = await Promise.all([
     loadReports(supabase, d.code),
     loadHypothesisOptions(supabase, d.code),
     loadEdinetMetrics(supabase, d.code),
     loadShareholders(supabase, d.code),
     loadLargeHoldings(supabase, d.code),
     loadTobDocs(supabase, d.code),
+    soft(loadCompanyPicks(supabase, d.code)),
+    loadActiveTemplates(supabase),
+    soft(loadHoldings(supabase)),
+    soft(loadPromptHypotheses(supabase, d.code)),
   ]);
+  const prompts =
+    companyPicks && ownHoldings && promptHypotheses
+      ? buildPromptsByFramework({
+          date: toJstDate(new Date().toISOString()),
+          templates,
+          holdings: ownHoldings,
+          company: {
+            code: d.code,
+            name: d.name,
+            picks: companyPicks.picks,
+            metrics: d.metrics,
+            edinet,
+            mergedReasons: companyPicks.mergedReasons,
+            shareholders: holders,
+            largeHoldings: holdings,
+            tobDocs,
+            prices: d.prices,
+            hypotheses: promptHypotheses,
+          },
+        })
+      : null;
   const m = d.metrics;
   const chart = computeChartGeometry(d.prices, W, H);
 
@@ -281,7 +327,13 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         </table>
       )}
 
-      <AnalysisReports code={d.code} reports={reports} hypotheses={hypotheses} />
+      <AnalysisReports
+        code={d.code}
+        reports={reports}
+        hypotheses={hypotheses}
+        prompts={prompts}
+        initialFramework={initialFramework(companyPicks?.picks ?? [])}
+      />
     </main>
   );
 }
