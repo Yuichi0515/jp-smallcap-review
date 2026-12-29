@@ -79,7 +79,81 @@ describe("会社のデータ", () => {
     );
     expect(t).toContain("PER: 不明、PBR: 0.00 倍");
     expect(t).toContain("- 時価総額: 不明");
-    expect(t).toContain("- 警告: burning_cash");
+    expect(t).toContain("- 警告: 営業 CF が 2 期連続マイナス");
+  });
+
+  it("指標の名前は銘柄ページの表示とそろう（市場の体温、究極のネットキャッシュ）", () => {
+    const t = build(
+      {},
+      {
+        metrics: {
+          metricDate: "2026-12-28",
+          marketCap: null,
+          per: null,
+          pbr: null,
+          psr: null,
+          dividendYield: null,
+          payoutRatio: null,
+          growthRate: null,
+          opGrowth: null,
+          avgTurnover20d: null,
+          temperature: "過熱",
+          position52w: null,
+          netCashUltimate: 100,
+          netCashRatio: null,
+          kiyoharaLevel: null,
+          flags: [],
+        },
+      },
+    );
+    expect(t).toContain("市場の体温: 過熱");
+    expect(t).toContain("究極のネットキャッシュ:");
+    expect(t).not.toContain("温度:");
+  });
+
+  it("EDINET の ownerRatio は「オーナー経営の度合い」、adjustedPer は「修正 PER」と出る", () => {
+    const t = build(
+      {},
+      {
+        edinet: {
+          metricDate: "2026-12-28",
+          ncRealistic: "-",
+          ncRatioRealistic: "-",
+          adjustedPer: "8.5",
+          kiyoharaLevel: "-",
+          inventoryRatio: "-",
+          ownerRatio: "30.0%",
+          flags: ["no_return", "op_loss_streak", "unknown_flag"],
+          balanceDocId: "",
+          holdersDocId: "",
+        },
+      },
+    );
+    expect(t).toContain("オーナー経営の度合い（役員などの持株の割合）: 30.0%");
+    expect(t).not.toContain("自己資本比率");
+    expect(t).toContain("修正 PER: 8.5");
+    expect(t).not.toContain("調整後 PER");
+  });
+
+  it("警告は日本語で出し、知らない値はそのまま出す", () => {
+    const t = build(
+      {},
+      {
+        edinet: {
+          metricDate: "2026-12-28",
+          ncRealistic: "-",
+          ncRatioRealistic: "-",
+          adjustedPer: "-",
+          kiyoharaLevel: "-",
+          inventoryRatio: "-",
+          ownerRatio: "-",
+          flags: ["no_return", "op_loss_streak", "unknown_flag"],
+          balanceDocId: "",
+          holdersDocId: "",
+        },
+      },
+    );
+    expect(t).toContain("EDINET の警告: 還元なし、営業赤字の連続、unknown_flag");
   });
 
   it("会社名、コード、選ばれた戦略と順位とスコアを入れる", () => {
@@ -160,6 +234,7 @@ describe("資金の条件", () => {
 const make = (over: Partial<PromptInput> = {}, company: Partial<PromptCompany> = {}): PromptInput => ({
   date: "2026-12-29",
   instruction: null,
+  strategy: "merged",
   templateVersion: 3,
   company: { ...empty, ...company },
   holdings: [],
@@ -186,13 +261,25 @@ describe("buildAnalysisPrompt", () => {
     expect(full({ instruction: "独自の指示です" })).toContain("独自の指示です");
   });
 
-  it("null のときは戦略ごとの既定の文を使う", () => {
-    const pick = (strategy: "kiyohara" | "endo" | "merged") =>
-      full({}, { picks: [{ strategy, rank: 1, score: 70 }] });
+  it("null のときは選んだ視点の既定の文を使う", () => {
+    const pick = (strategy: "kiyohara" | "endo" | "merged") => full({ strategy });
     expect(pick("kiyohara")).toContain(DEFAULT_INSTRUCTIONS.kiyohara);
     expect(pick("kiyohara")).toContain("現金に対する割安さと株主還元");
     expect(pick("endo")).toContain("成長性と最悪のシナリオ");
     expect(pick("merged")).toContain("現金に守られた成長株かどうかと、将来性");
+  });
+
+  it("遠藤流の候補の会社で清原流を選ぶと、清原流の文が入る", () => {
+    const t = full({ strategy: "kiyohara" }, { picks: [{ strategy: "endo", rank: 1, score: 70 }] });
+    expect(t).toContain(DEFAULT_INSTRUCTIONS.kiyohara);
+    expect(t).not.toContain(DEFAULT_INSTRUCTIONS.endo);
+  });
+
+  it("JSON の説明に win_checks と lose_checks の単位を書く", () => {
+    const t = full();
+    expect(t).toContain("price は円");
+    expect(t).toContain("10% なら 0.1");
+    expect(t).toContain("単位は win_checks と同じ");
   });
 
   it("指示文があるときは調べ方と見立ての指定を繰り返さない", () => {
