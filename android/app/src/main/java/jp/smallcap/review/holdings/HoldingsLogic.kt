@@ -35,7 +35,17 @@ data class PlanRow(
     val activist: Boolean = false,
     /** つながっている仮説の id。無ければ null（押すと Web の銘柄ページを開く） */
     val hypothesisId: String? = null,
+    val hypothesisBody: String? = null,
+    /** 購入株価（計画のエントリー価格） */
+    val entry: Double? = null,
+    val target: Double? = null,
+    val profit: Profit = Profit(null, null, null),
+    /** 直近の終値。古い順で、最大 HISTORY_DAYS 個 */
+    val history: List<Double> = emptyList(),
 )
+
+/** グラフに出す営業日の数 */
+const val HISTORY_DAYS = 60
 
 /** 銘柄ごとの EDINET の指標（最新の日付の行） */
 data class EdinetMetrics(val ncRatio: Double?, val adjustedPer: Double?, val kiyohara: String?)
@@ -65,13 +75,13 @@ private fun rows(json: String): List<JsonObject> = (Json.parseToJsonElement(json
 
 private fun JsonObject.embedded(key: String): JsonObject? = this[key] as? JsonObject
 
-/** prices は trade_date の降順。銘柄ごとに最初の正の終値を使う */
-fun latestCloses(pricesJson: String): Map<String, Double> {
-    val m = mutableMapOf<String, Double>()
+/** prices は trade_date の降順。銘柄ごとに、正の終値を新しい順に並べる */
+fun closesByCode(pricesJson: String): Map<String, List<Double>> {
+    val m = mutableMapOf<String, MutableList<Double>>()
     for (o in rows(pricesJson)) {
         val code = o.str("code") ?: continue
         val c = o.num("close")
-        if (c != null && c > 0 && code !in m) m[code] = c
+        if (c != null && c > 0) m.getOrPut(code) { mutableListOf() }.add(c)
     }
     return m
 }
@@ -123,15 +133,17 @@ fun buildHoldings(
     edinetJson: String = "[]",
     activistJson: String = "[]",
 ): HoldingsData {
-    val closes = latestCloses(pricesJson)
+    val closes = closesByCode(pricesJson)
     val edinet = latestEdinetMetrics(edinetJson)
     val activists = activistCodes(activistJson)
     val all = rows(plansJson).mapNotNull { o ->
             val code = o.str("code") ?: return@mapNotNull null
             val status = o.str("status")
             if (status != "holding" && status != "planned") return@mapNotNull null
-            val close = closes[code]
-            val stop = stopPrice(o.num("entry_price"), o.num("stop_loss_pct"))
+            val history = closes[code].orEmpty().take(HISTORY_DAYS)
+            val close = history.firstOrNull()
+            val entry = o.num("entry_price")
+            val stop = stopPrice(entry, o.num("stop_loss_pct"))
             val d = if (close != null && stop != null) calcDistance(close, stop, o.num("target_price")) else null
             val tone =
                 if (d == null) RowTone.NORMAL
@@ -140,7 +152,7 @@ fun buildHoldings(
                 else RowTone.NORMAL
             PlanRow(
                 code = code,
-                name = o.embedded("stocks")?.str("name") ?: code,
+                name = stockLabel(o.embedded("stocks")?.str("name"), code),
                 holding = status == "holding",
                 close = close,
                 stop = stop,
@@ -153,6 +165,11 @@ fun buildHoldings(
                 kiyohara = edinet[code]?.kiyohara,
                 activist = code in activists,
                 hypothesisId = o.str("hypothesis_id"),
+                hypothesisBody = o.embedded("hypotheses")?.str("body"),
+                entry = entry,
+                target = o.num("target_price"),
+                profit = calcProfit(entry, o.num("budget_jpy"), close),
+                history = history.reversed(),
             )
         }
     return HoldingsData(all.filter { it.holding }, all.filterNot { it.holding })

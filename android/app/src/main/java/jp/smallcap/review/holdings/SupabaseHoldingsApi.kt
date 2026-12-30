@@ -39,13 +39,13 @@ class SupabaseHoldingsApi(
     }
 
     override fun fetchPlans(): String {
-        val select = "code,status,entry_price,stop_loss_pct,target_price,hypothesis_id,stocks(name),hypotheses(status)"
+        val select = "code,status,entry_price,stop_loss_pct,target_price,budget_jpy,hypothesis_id,stocks(name),hypotheses(status,body)"
         return get("plans?select=" + URLEncoder.encode(select, "UTF-8") + "&status=in.(holding,planned)&order=created_at.asc")
     }
 
     override fun fetchPrices(codes: List<String>): String {
         val list = URLEncoder.encode(codes.joinToString(",", "(", ")"), "UTF-8")
-        return get("daily_prices?select=code,close&code=in.$list&order=trade_date.desc&limit=${codes.size * 5}")
+        return get("daily_prices?select=code,close&code=in.$list&order=trade_date.desc&limit=${codes.size * HISTORY_DAYS}")
     }
 
     override fun fetchEdinetMetrics(codes: List<String>): String {
