@@ -26,3 +26,17 @@
 .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; }
 .numbers strong { display: block; font-size: 20px; line-height: 1.4; }
 .numbers small { color: var(--sub); }
+
+.fold { border-top: 1px solid var(--line); }
+div.fold, .fold summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 52px; color: var(--sub); }
+.fold summary { cursor: pointer; list-style: none; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: "開く"; margin-left: auto; color: var(--accent); }
+.fold[open] summary::after { content: "閉じる"; }
+.fold strong { flex: 0 0 200px; color: var(--ink); }
+.fold table { margin-bottom: 20px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 24px; margin: 4px 0 12px; }
+@media (max-width: 600px) {
+  .fold strong { flex: 1 1 60%; }
+  .fold summary > span { order: 1; width: 100%; margin-top: -8px; padding-bottom: 8px; font-size: 13px; }
+}

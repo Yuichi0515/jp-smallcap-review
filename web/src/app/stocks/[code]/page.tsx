@@ -20,6 +20,7 @@ import { loadTobDocs } from "@/lib/stocks/tob";
 import { createClient } from "@/lib/supabase/server";
 import { PriceChart } from "../../price-figure";
 import { AnalysisInput } from "./analysis-input";
+import { DataTable, Facts, Fold } from "./details";
 import { HoldingSummary } from "./holding-summary";
 import { KeyNumbers } from "./key-numbers";
 import { PastReports } from "./reports";
@@ -144,179 +145,93 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         </details>
       ) : null}
 
-      <h2>指標{m ? `（${m.metricDate}）` : ""}</h2>
-      {!m ? (
-        <p>まだ指標がありません</p>
-      ) : (
-        <>
-          <dl>
-            <dt>時価総額</dt>
-            <dd>{formatYen(m.marketCap)}</dd>
-            <dt>PER</dt>
-            <dd>{fmt(m.per)}</dd>
-            <dt>PBR</dt>
-            <dd>{fmt(m.pbr)}</dd>
-            <dt>PSR</dt>
-            <dd>{fmt(m.psr)}</dd>
-            <dt>配当利回り</dt>
-            <dd>{pct(m.dividendYield)}</dd>
-            <dt>配当性向</dt>
-            <dd>{pct(m.payoutRatio)}</dd>
-            <dt>売上高成長率</dt>
-            <dd>{pct(m.growthRate)}</dd>
-            <dt>営業利益成長率</dt>
-            <dd>{pct(m.opGrowth)}</dd>
-            <dt>20日平均売買代金</dt>
-            <dd>{formatYen(m.avgTurnover20d)}</dd>
-            <dt>市場の体温</dt>
-            <dd>{m.temperature ?? "-"}</dd>
-            <dt>52週レンジ内の位置</dt>
-            <dd>{pct(m.position52w)}</dd>
-          </dl>
-
-          <h2>清原流</h2>
-          <dl>
-            <dt>究極のネットキャッシュ</dt>
-            <dd>{formatYen(m.netCashUltimate)}</dd>
-            {m.netCashAsOf && (
-              <>
-                <dt>現金の時点</dt>
-                <dd>{m.netCashAsOf} 時点の現金</dd>
-              </>
-            )}
-            <dt>ネットキャッシュ比率</dt>
-            <dd>{fmt(m.netCashRatio)}</dd>
-            <dt>判定</dt>
-            <dd>{m.kiyoharaLevel ?? "-"}</dd>
-            <dt>警告フラグ</dt>
-            <dd>{m.flags.length > 0 ? m.flags.join("、") : "なし"}</dd>
-          </dl>
-        </>
-      )}
-
-      <h2>EDINET の指標{edinet ? `（${edinet.metricDate}）` : ""}</h2>
-      {!edinet ? (
-        <p>まだ EDINET の指標がありません</p>
-      ) : (
-        <dl>
-          <dt>現実的なネットキャッシュ</dt>
-          <dd>{edinet.ncRealistic}</dd>
-          {edinet.netCashAsOf && (
-            <>
-              <dt>現金の時点</dt>
-              <dd>{edinet.netCashAsOf} 時点の現金</dd>
-            </>
-          )}
-          <dt>現実的なネットキャッシュ比率</dt>
-          <dd>{edinet.ncRatioRealistic}</dd>
-          <dt>修正 PER</dt>
-          <dd>{edinet.adjustedPer}</dd>
-          <dt>清原流の判定</dt>
-          <dd>{edinet.kiyoharaLevel}</dd>
-          <dt>棚卸資産の比率</dt>
-          <dd>{edinet.inventoryRatio}</dd>
-          <dt>オーナー経営の度合い</dt>
-          <dd>{edinet.ownerRatio}</dd>
-          <dt>注意の印</dt>
-          <dd>{edinet.flags.length > 0 ? edinet.flags.join("、") : "なし"}</dd>
-          <dt>計算に使った書類</dt>
-          <dd>
-            <small>
-              {edinet.balanceDocId} / {edinet.holdersDocId}
-            </small>
-          </dd>
-        </dl>
-      )}
-
-      <h2>大株主{holders ? `（${holders.asOf} 時点）` : ""}</h2>
-      {!holders ? (
-        <p>まだ大株主のデータがありません</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>順位</th>
-              <th>名前</th>
-              <th>持株数</th>
-              <th>割合</th>
-              <th>役員</th>
-            </tr>
-          </thead>
-          <tbody>
-            {holders.rows.map((h) => (
-              <tr key={`${h.rank}-${h.name}`}>
-                <td>{h.rank}</td>
-                <td>{h.name}</td>
-                <td>{h.shares}</td>
-                <td>{h.ratio}</td>
-                <td>{h.isOfficer ? `役員${h.officerTitle ? `（${h.officerTitle}）` : ""}` : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <h2>大量保有報告</h2>
-      {holdings.length === 0 ? (
-        <p>大量保有報告はありません</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>提出日</th>
-              <th>提出者</th>
-              <th>割合</th>
-              <th>前回の割合</th>
-              <th>保有目的</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {holdings.map((h) => (
-              <tr key={h.docId}>
-                <td>{h.filedDate}</td>
-                <td>{h.filerName}</td>
-                <td>{h.ratio}</td>
-                <td>{h.ratioPrev}</td>
-                <td>{h.purpose}</td>
-                <td>{h.isActivist ? "アクティビスト" : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <h2>公開買付（TOB）</h2>
-      {tobDocs.length === 0 ? (
-        <p>公開買付の書類はありません</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>提出日</th>
-              <th>書類種別</th>
-              <th>提出者</th>
-              <th>書類の説明</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {tobDocs.map((t) => (
-              <tr key={t.docId}>
-                <td>{t.submittedDate}</td>
-                <td>
-                  <a href={t.url} target="_blank" rel="noopener noreferrer">
-                    {t.docTypeLabel}
-                  </a>
-                </td>
-                <td>{t.filerName}</td>
-                <td>{t.description}</td>
-                <td>{t.withdrawn ? "取下げ" : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <h2>くわしく調べる</h2>
+      <Fold title="すべての指標" note={m ? `${m.metricDate} 時点` : "まだ指標がありません"}>
+        {m ? (
+          <Facts
+            items={[
+              ["時価総額", formatYen(m.marketCap)],
+              ["PER", fmt(m.per)],
+              ["PBR", fmt(m.pbr)],
+              ["PSR", fmt(m.psr)],
+              ["配当利回り", pct(m.dividendYield)],
+              ["配当性向", pct(m.payoutRatio)],
+              ["売上高成長率", pct(m.growthRate)],
+              ["営業利益成長率", pct(m.opGrowth)],
+              ["20日平均売買代金", formatYen(m.avgTurnover20d)],
+              ["市場の体温", m.temperature ?? "-"],
+              ["52週レンジ内の位置", pct(m.position52w)],
+              ["究極のネットキャッシュ", formatYen(m.netCashUltimate)],
+              ["ネットキャッシュ比率", fmt(m.netCashRatio)],
+              ["現金の時点", m.netCashAsOf ?? "-"],
+              ["清原流の判定", m.kiyoharaLevel ?? "-"],
+              ["警告フラグ", m.flags.length > 0 ? m.flags.join("、") : "なし"],
+            ]}
+          />
+        ) : null}
+      </Fold>
+      <Fold title="EDINET の指標" note={edinet ? `${edinet.metricDate} 時点` : "まだありません"}>
+        {edinet ? (
+          <Facts
+            items={[
+              ["現実的なネットキャッシュ", edinet.ncRealistic],
+              ["現実的なネットキャッシュ比率", edinet.ncRatioRealistic],
+              ["現金の時点", edinet.netCashAsOf ?? "-"],
+              ["修正 PER", edinet.adjustedPer],
+              ["清原流の判定", edinet.kiyoharaLevel],
+              ["棚卸資産の比率", edinet.inventoryRatio],
+              ["オーナー経営の度合い", edinet.ownerRatio],
+              ["注意の印", edinet.flags.length > 0 ? edinet.flags.join("、") : "なし"],
+              ["計算に使った書類", `${edinet.balanceDocId} / ${edinet.holdersDocId}`],
+            ]}
+          />
+        ) : null}
+      </Fold>
+      <Fold title="大株主" note={holders ? `上位 ${holders.rows.length} 名、${holders.asOf} 時点` : "まだデータがありません"}>
+        {holders ? (
+          <DataTable
+            heads={["順位", "名前", "持株数", "割合", "役員"]}
+            rows={holders.rows.map((h) => [
+              h.rank,
+              h.name,
+              h.shares,
+              h.ratio,
+              h.isOfficer ? `役員${h.officerTitle ? `（${h.officerTitle}）` : ""}` : "",
+            ])}
+          />
+        ) : null}
+      </Fold>
+      <Fold title="大量保有報告" note={holdings.length > 0 ? `${holdings.length} 件` : "報告はありません"}>
+        {holdings.length > 0 ? (
+          <DataTable
+            heads={["提出日", "提出者", "割合", "前回の割合", "保有目的", "備考"]}
+            rows={holdings.map((h) => [
+              h.filedDate,
+              h.filerName,
+              h.ratio,
+              h.ratioPrev,
+              h.purpose,
+              h.isActivist ? "アクティビスト" : "",
+            ])}
+          />
+        ) : null}
+      </Fold>
+      <Fold title="公開買付（TOB）" note={tobDocs.length > 0 ? `書類が ${tobDocs.length} 件` : "書類はありません"}>
+        {tobDocs.length > 0 ? (
+          <DataTable
+            heads={["提出日", "書類種別", "提出者", "書類の説明", "備考"]}
+            rows={tobDocs.map((t) => [
+              t.submittedDate,
+              <a key={t.docId} href={t.url} target="_blank" rel="noopener noreferrer">
+                {t.docTypeLabel}
+              </a>,
+              t.filerName,
+              t.description,
+              t.withdrawn ? "取下げ" : "",
+            ])}
+          />
+        ) : null}
+      </Fold>
 
       <h2>短期見通し</h2>
       <h3>答え合わせ前</h3>
