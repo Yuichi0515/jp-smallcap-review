@@ -32,6 +32,7 @@ import jp.smallcap.review.holdings.PlanRow
 import jp.smallcap.review.holdings.formatPrice
 import jp.smallcap.review.holdings.holdingStatus
 import jp.smallcap.review.ui.AppColors
+import jp.smallcap.review.ui.KeyNumberGrid
 import jp.smallcap.review.ui.Note
 import jp.smallcap.review.ui.PriceChart
 import jp.smallcap.review.ui.PriceRuler
@@ -85,7 +86,7 @@ fun StockBody(d: StockDetail, plan: PlanRow?, actions: StockActions) {
     }
     if (d.numbers.isNotEmpty()) {
         Text("まず見る数字", style = type.titleLarge)
-        d.numbers.chunked(2).forEach { pair -> Row { pair.forEach { Number(it, Modifier.weight(1f)) } } }
+        KeyNumberGrid(d.numbers)
     }
     Text("いちばん新しい分析", style = type.titleLarge)
     if (d.report == null) Text("まだありません。分析を保存すると、ここに結論が出ます。") else Report(d.report) { analyze() }
@@ -107,15 +108,6 @@ private fun PlanSummary(plan: PlanRow, actions: StockActions) {
         }
         plan.hypothesisId?.let { id -> OutlinedButton({ actions.onHypothesis(id) }, Modifier.fillMaxWidth()) { Text("仮説と計画を見る") } }
         HorizontalDivider(color = AppColors.line)
-    }
-}
-
-@Composable
-private fun Number(n: KeyNumber, modifier: Modifier) {
-    Column(modifier) {
-        Note(n.label)
-        Text(n.value, style = MaterialTheme.typography.titleLarge)
-        if (n.note.isNotEmpty()) Note(n.note)
     }
 }
 

@@ -9,8 +9,10 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import jp.smallcap.review.hypotheses.HypothesisActions
 import jp.smallcap.review.hypotheses.HypothesisDetailScreen
 import jp.smallcap.review.hypotheses.SupabaseHypothesisApi
+import jp.smallcap.review.hypotheses.planForHypothesis
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -250,16 +252,21 @@ fun App(
             }
         },
     ) { padding ->
+        val holdings by holdingsViewModel.state.collectAsState()
         val openId = hypothesisId
         if (openId != null) {
             Column(Modifier.fillMaxSize().padding(padding)) {
-                HypothesisDetailScreen(hypothesisApi, openId, BuildConfig.WEB_URL) { hypothesisId = null }
+                val openStock = { code: String ->
+                    stockCode = code
+                    hypothesisId = null
+                }
+                val actions = HypothesisActions({ hypothesisId = null }, openStock, ::openWeb)
+                HypothesisDetailScreen(hypothesisApi, rest, openId, planForHypothesis(holdings.data, openId), actions)
             }
             return@Scaffold
         }
         val openCode = stockCode
         if (openCode != null) {
-            val holdings by holdingsViewModel.state.collectAsState()
             val plan = holdings.data?.let { it.holding + it.watching }?.firstOrNull { it.code == openCode }
             Column(Modifier.fillMaxSize().padding(padding)) {
                 StockScreen(rest, openCode, plan, StockActions({ stockCode = null }, { hypothesisId = it }, ::openWeb))
@@ -273,7 +280,6 @@ fun App(
                     NotificationsScreen(repository, { stockCode = it }) { hypothesisId = it }
                 }
                 Tab.HOME -> {
-                    val holdings by holdingsViewModel.state.collectAsState()
                     val summary = summaryViewModel?.state?.collectAsState()?.value?.ui
                     // ホームを出すたびに未読を数え直す。読めないときは 0 件として扱う
                     val unread by produceState(0) {
