@@ -15,18 +15,18 @@
     "target": 1300
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 0,
     "remaining": 200000,
     "can_add": true,
-    "budget": 40000.0,
-    "qty": 40,
+    "budget": 200000,
+    "qty": 200,
     "stop_price": 800.0,
-    "amount": 40000,
-    "risk_yen": 8000.0,
-    "max_loss_per_position": 8000.0,
-    "odd_lot": true,
-    "volume_ratio": 0.0008,
+    "amount": 200000,
+    "risk_yen": 40000.0,
+    "max_loss_per_position": 40000,
+    "odd_lot": false,
+    "volume_ratio": 0.004,
     "target_return": 0.3
    }
   },
@@ -39,47 +39,47 @@
     "target": null
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 0,
     "remaining": 200000,
     "can_add": true,
-    "budget": 40000.0,
-    "qty": 32,
+    "budget": 200000,
+    "qty": 162,
     "stop_price": 987.2,
-    "amount": 39488,
-    "risk_yen": 7897.6,
-    "max_loss_per_position": 8000.0,
+    "amount": 199908,
+    "risk_yen": 39981.6,
+    "max_loss_per_position": 40000,
     "odd_lot": true,
-    "volume_ratio": 0.004,
+    "volume_ratio": 0.02025,
     "target_return": null
    }
   },
   {
-   "name": "P3 目安額より高い株価は 0 株",
+   "name": "P3 資金より高い株価は 0 株",
    "input": {
-    "entry": 45000,
+    "entry": 250000,
     "holdings": [],
     "avg_vol": 1000,
     "target": null
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 0,
     "remaining": 200000,
     "can_add": true,
-    "budget": 40000.0,
+    "budget": 200000,
     "qty": 0,
-    "stop_price": 36000.0,
+    "stop_price": 200000.0,
     "amount": 0,
     "risk_yen": 0.0,
-    "max_loss_per_position": 8000.0,
+    "max_loss_per_position": 40000,
     "odd_lot": false,
     "volume_ratio": 0.0,
     "target_return": null
    }
   },
   {
-   "name": "P4 100 株ちょうどは単元未満ではない",
+   "name": "P4 100 株の倍数は単元未満ではない",
    "input": {
     "entry": 400,
     "holdings": [],
@@ -87,23 +87,23 @@
     "target": 500
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 0,
     "remaining": 200000,
     "can_add": true,
-    "budget": 40000.0,
-    "qty": 100,
+    "budget": 200000,
+    "qty": 500,
     "stop_price": 320.0,
-    "amount": 40000,
-    "risk_yen": 8000.0,
-    "max_loss_per_position": 8000.0,
+    "amount": 200000,
+    "risk_yen": 40000.0,
+    "max_loss_per_position": 40000,
     "odd_lot": false,
-    "volume_ratio": 0.005,
+    "volume_ratio": 0.025,
     "target_return": 0.25
    }
   },
   {
-   "name": "P5 4 銘柄保有、残りの資金が目安額より少ない",
+   "name": "P5 4 銘柄保有、予算は残りの資金まで",
    "input": {
     "entry": 500,
     "holdings": [
@@ -132,7 +132,7 @@
     "target": null
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 175000,
     "remaining": 25000,
     "can_add": true,
@@ -141,7 +141,7 @@
     "stop_price": 400.0,
     "amount": 25000,
     "risk_yen": 5000.0,
-    "max_loss_per_position": 8000.0,
+    "max_loss_per_position": 40000,
     "odd_lot": true,
     "volume_ratio": 0.005,
     "target_return": null
@@ -182,16 +182,16 @@
     "target": null
    },
    "expected": {
-    "per_position_budget": 40000.0,
-    "used": 200000.0,
-    "remaining": 0.0,
+    "per_position_budget": 200000,
+    "used": 200000,
+    "remaining": 0,
     "can_add": false,
     "budget": 0,
     "qty": 0,
     "stop_price": 640.0,
     "amount": 0,
     "risk_yen": 0.0,
-    "max_loss_per_position": 8000.0,
+    "max_loss_per_position": 40000,
     "odd_lot": false,
     "volume_ratio": 0.0,
     "target_return": null
@@ -206,19 +206,49 @@
     "target": null
    },
    "expected": {
-    "per_position_budget": 40000.0,
+    "per_position_budget": 200000,
     "used": 0,
     "remaining": 200000,
     "can_add": true,
-    "budget": 40000.0,
-    "qty": 20,
+    "budget": 200000,
+    "qty": 100,
     "stop_price": 1600.0,
-    "amount": 40000,
-    "risk_yen": 8000.0,
-    "max_loss_per_position": 8000.0,
-    "odd_lot": true,
+    "amount": 200000,
+    "risk_yen": 40000.0,
+    "max_loss_per_position": 40000,
+    "odd_lot": false,
     "volume_ratio": null,
     "target_return": null
+   }
+  },
+  {
+   "name": "P8 1 銘柄保有、残りの資金をすべて使える",
+   "input": {
+    "entry": 500,
+    "holdings": [
+     {
+      "code": "1001",
+      "qty": 100,
+      "avg_cost": 1500
+     }
+    ],
+    "avg_vol": 10000,
+    "target": 650
+   },
+   "expected": {
+    "per_position_budget": 200000,
+    "used": 150000,
+    "remaining": 50000,
+    "can_add": true,
+    "budget": 50000,
+    "qty": 100,
+    "stop_price": 400.0,
+    "amount": 50000,
+    "risk_yen": 10000.0,
+    "max_loss_per_position": 40000,
+    "odd_lot": false,
+    "volume_ratio": 0.01,
+    "target_return": 0.3
    }
   }
  ],

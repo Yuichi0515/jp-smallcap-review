@@ -271,13 +271,13 @@ describe("会社のデータ", () => {
 });
 
 describe("資金の条件", () => {
-  it("保有が無いとき、予算は資金を同時保有の上限で割った額になる", () => {
+  it("保有が無いとき、予算は資金と同じ額になる", () => {
     const t = build();
     expect(t).toContain("資金: 200,000円");
     expect(t).toContain("同時保有の上限: 5 銘柄");
     expect(t).toContain("今の保有数: 0 銘柄");
     expect(t).toContain("残りの資金: 200,000円");
-    expect(t).toContain("この会社に使える予算: 40,000円");
+    expect(t).toContain("この会社に使える予算: 200,000円");
     expect(t).toContain("損切りの上限: 取得価格から 20% 下");
   });
 

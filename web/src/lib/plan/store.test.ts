@@ -82,7 +82,7 @@ describe("savePlan", () => {
       entry_price: 1000,
       stop_loss_pct: 20,
       target_price: null,
-      budget_jpy: 40000,
+      budget_jpy: 200000,
       status: "planned",
     });
   });
@@ -109,7 +109,7 @@ describe("savePlan", () => {
   });
   it("予算内で 1 株も買えないときは保存しない", async () => {
     const { client, ops } = fake({});
-    expect((await savePlan(client, { ...base, entry: "100000" })).ok).toBe(false);
+    expect((await savePlan(client, { ...base, entry: "250000" })).ok).toBe(false);
     expect(ops.some((o) => o[1] === "insert")).toBe(false);
   });
   it("DB のエラーは内部の詳細を出さずエラーにする", async () => {
