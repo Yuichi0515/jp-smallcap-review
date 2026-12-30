@@ -124,4 +124,19 @@ class CandidatesTest {
         assertEquals("候補を読み込めませんでした", loadCandidates(FakeApi(fail = true), Strategy.KIYOHARA).exceptionOrNull()?.message)
         assertEquals("候補を読み込めませんでした", loadCandidates(FakeApi(latest = "x"), Strategy.KIYOHARA).exceptionOrNull()?.message)
     }
+
+    @Test
+    fun `選定理由を、選んだ理由と減点に分ける`() {
+        val json =
+            Json.parseToJsonElement(
+                """[{"kind":"metric","metric":"cash_adjusted_per","points":27.5},{"kind":"penalty","metric":"growth_rate","points":-10},
+                {"kind":"future","metric":"founder_active","result":"当てはまる"},{"kind":"future","metric":"uptrend","result":"不明"},
+                {"metric":"pbr","points":2},{"metric":"未知"},{"points":1},null]""",
+            )
+        assertEquals(
+            SplitReasons("現金を除いた PER 27.5点、創業社長、PBR 2点、未知", "売上成長が下限未満 −10点"),
+            splitReasons(json),
+        )
+        assertEquals(SplitReasons("", ""), splitReasons(null))
+    }
 }

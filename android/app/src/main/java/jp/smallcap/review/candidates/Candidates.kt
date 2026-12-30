@@ -105,6 +105,31 @@ private fun signedPoints(points: Double): String {
     return if (points < 0 && t != "0") "−${t}点" else "${t}点"
 }
 
+/** 清原流と遠藤流だけが使う指標の名前 */
+private val OTHER_METRIC = mapOf("pbr" to "PBR", "psr" to "PSR", "dividend_yield" to "配当利回り")
+
+/** 選んだ理由と減点。どちらも無ければ空文字 */
+data class SplitReasons(val plus: String, val minus: String)
+
+/** Web の splitReasons と同じ。選定理由を、選んだ理由と減点に分ける。どの戦略の形でもよい。形が違う要素は読み飛ばす */
+fun splitReasons(reasons: JsonElement?): SplitReasons {
+    val plus = mutableListOf<String>()
+    val minus = mutableListOf<String>()
+    for (r in reasons as? JsonArray ?: JsonArray(emptyList())) {
+        val obj = r as? JsonObject ?: continue
+        fun text(key: String) = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val metric = text("metric") ?: continue
+        val points = (obj["points"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+        val suffix = points?.let { " " + signedPoints(it) } ?: ""
+        when (text("kind")) {
+            "future" -> if (text("result") == "当てはまる") plus.add(MERGED_FUTURE[metric] ?: metric)
+            "penalty" -> minus.add((MERGED_PENALTY[metric] ?: metric) + suffix)
+            else -> plus.add((MERGED_METRIC[metric] ?: OTHER_METRIC[metric] ?: metric) + suffix)
+        }
+    }
+    return SplitReasons(plus.joinToString("、"), minus.joinToString("、"))
+}
+
 /** Web の formatMergedReasons と同じ。合流戦略の選定理由を日本語 1 行にする。形が違う要素は読み飛ばす */
 fun formatMergedReasons(reasons: JsonElement?): String {
     if (reasons !is JsonArray) return ""
