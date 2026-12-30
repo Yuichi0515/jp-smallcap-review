@@ -61,6 +61,22 @@ describe("buildHoldingRows", () => {
       [],
     );
     expect(rows[0]).toMatchObject({ close: null, stop: null, distance: null });
+    expect(rows[0].profit).toEqual({ qty: null, profitYen: null, profitRate: null });
+  });
+
+  it("取得単価・株数と、最新の終値で見た損益を出す", () => {
+    const rows = buildHoldingRows(
+      [{ code: "1111", amount: 40000 }],
+      [{ code: "1111", entry_price: "1000", stop_loss_pct: 20, target_price: null }],
+      [
+        { code: "1111", close: 1150 },
+        { code: "1111", close: 900 },
+      ],
+    );
+    expect(rows[0].entry).toBe(1000);
+    expect(rows[0].profit.qty).toBe(40);
+    expect(rows[0].profit.profitYen).toBe(6000);
+    expect(rows[0].profit.profitRate).toBeCloseTo(0.15, 6);
   });
 });
 

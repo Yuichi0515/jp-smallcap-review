@@ -6,6 +6,7 @@ import {
   PLAN_DEFAULTS,
   calcDistance,
   calcPlan,
+  calcProfit,
   type Distance,
   type Holding,
   type Plan,
@@ -124,4 +125,22 @@ describe("損切り・目標までの距離の計算（期待値の全例）", (
       expect(r.targetReached).toBe(e.target_reached);
     });
   }
+});
+
+type ProfitCase = {
+  name: string;
+  input: { entry: number | null; amount: number; close: number | null };
+  expected: { qty: number | null; profit_yen: number | null; profit_rate: number | null };
+};
+
+describe("calcProfit（期待値 profit_cases）", () => {
+  const { profit_cases } = JSON.parse(readFileSync(path, "utf-8")) as {
+    profit_cases: ProfitCase[];
+  };
+  it.each(profit_cases)("$name", ({ input, expected }) => {
+    const p = calcProfit(input);
+    expectClose(p.qty, expected.qty);
+    expectClose(p.profitYen, expected.profit_yen);
+    expectClose(p.profitRate, expected.profit_rate);
+  });
 });

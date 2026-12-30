@@ -25,6 +25,8 @@ describe("buildSummary", () => {
     code: "1111",
     name: "A社",
     amount: 100000,
+    entry: 1000,
+    profit: { qty: 100, profitYen: 0, profitRate: 0 },
     close: 1000,
     stop: 950,
     target: 1200,

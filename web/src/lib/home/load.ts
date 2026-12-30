@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { calcDistance, type Distance, PLAN_DEFAULTS } from "@/lib/plan/calc";
+import { calcDistance, calcProfit, type Distance, PLAN_DEFAULTS, type Profit } from "@/lib/plan/calc";
 import { loadHoldings } from "@/lib/plan/store";
 
 export type HoldingRow = {
@@ -8,6 +8,10 @@ export type HoldingRow = {
   name: string | null;
   /** 取得に使った額（円） */
   amount: number;
+  /** 取得単価。計画に無ければ null */
+  entry: number | null;
+  /** 株数と、最新の終値で見た損益 */
+  profit: Profit;
   /** 最新の終値。日足が無ければ null */
   close: number | null;
   /** 損切りライン。想定エントリー価格が無ければ null */
@@ -66,7 +70,8 @@ export function buildHoldingRows(
     const distance = close !== null && stop !== null ? calcDistance({ close, stop, target }) : null;
     const stock = Array.isArray(plan?.stocks) ? plan.stocks[0] : plan?.stocks;
     const name = stock?.name ?? null;
-    return { code, name, amount, close, stop, target, distance };
+    const profit = calcProfit({ entry, amount, close });
+    return { code, name, amount, entry, profit, close, stop, target, distance };
   });
 }
 

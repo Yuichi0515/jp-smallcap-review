@@ -142,3 +142,32 @@ export function calcDistance(
     targetReached: target !== null && close >= target,
   };
 }
+
+export type ProfitInput = {
+  /** 取得単価 */
+  entry: number | null;
+  /** 取得に使った額（取得単価 × 株数） */
+  amount: number;
+  /** 終値。日足が無ければ null */
+  close: number | null;
+};
+
+export type Profit = {
+  /** 株数。取得単価か額が無ければ null */
+  qty: number | null;
+  /** 損益（円）。手数料と税金は含まない。計算できなければ null */
+  profitYen: number | null;
+  /** 損益率。計算できなければ null */
+  profitRate: number | null;
+};
+
+/** 保有の株数と、終値で見た損益（含み損益）を計算する。 */
+export function calcProfit({ entry, amount, close }: ProfitInput): Profit {
+  if (entry === null || !(entry > 0) || !(amount > 0)) {
+    return { qty: null, profitYen: null, profitRate: null };
+  }
+  // 額 ÷ 単価の割り算の誤差を消す（単元未満株のため小数 6 桁まで残す）
+  const qty = Math.round((amount / entry) * 1e6) / 1e6;
+  if (close === null || !(close > 0)) return { qty, profitYen: null, profitRate: null };
+  return { qty, profitYen: (close - entry) * qty, profitRate: close / entry - 1 };
+}
