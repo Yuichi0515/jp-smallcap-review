@@ -19,7 +19,14 @@ export type HoldingRow = {
   target: number | null;
   /** 終値と損切りラインが揃うときだけ入る */
   distance: Distance | null;
+  /** 直近の終値。古い順 */
+  history: number[];
+  /** 計画にひも付く仮説。無ければ null */
+  hypothesis: { id: string; body: string } | null;
 };
+
+/** ホームのグラフに出す営業日の数 */
+const HISTORY_DAYS = 60;
 
 export type HomeData = {
   capital: number;
@@ -38,6 +45,8 @@ type RawPlan = {
   entry_price: number | string | null;
   stop_loss_pct: number | string | null;
   target_price: number | string | null;
+  hypothesis_id?: string | null;
+  hypotheses?: { body: string } | { body: string }[] | null;
 };
 
 type RawPrice = { code: string; close: number | string | null };
@@ -54,10 +63,10 @@ export function buildHoldingRows(
   plans: RawPlan[],
   prices: RawPrice[],
 ): HoldingRow[] {
-  const closeByCode = new Map<string, number>();
+  const closesByCode = new Map<string, number[]>();
   for (const p of prices) {
     const c = num(p.close);
-    if (c !== null && c > 0 && !closeByCode.has(p.code)) closeByCode.set(p.code, c);
+    if (c !== null && c > 0) closesByCode.set(p.code, [...(closesByCode.get(p.code) ?? []), c]);
   }
   const planByCode = new Map(plans.map((p) => [p.code, p]));
   return amounts.map(({ code, amount }) => {
@@ -66,12 +75,16 @@ export function buildHoldingRows(
     const pct = num(plan?.stop_loss_pct) ?? PLAN_DEFAULTS.stopLossPct * 100;
     const stop = entry !== null && entry > 0 ? entry * (1 - pct / 100) : null;
     const target = num(plan?.target_price);
-    const close = closeByCode.get(code) ?? null;
+    const closes = closesByCode.get(code) ?? [];
+    const close = closes[0] ?? null;
     const distance = close !== null && stop !== null ? calcDistance({ close, stop, target }) : null;
     const stock = Array.isArray(plan?.stocks) ? plan.stocks[0] : plan?.stocks;
     const name = stock?.name ?? null;
+    const hypo = Array.isArray(plan?.hypotheses) ? plan.hypotheses[0] : plan?.hypotheses;
+    const hypothesis = plan?.hypothesis_id && hypo ? { id: plan.hypothesis_id, body: hypo.body } : null;
+    const history = closes.slice(0, HISTORY_DAYS).reverse();
     const profit = calcProfit({ entry, amount, close });
-    return { code, name, amount, entry, profit, close, stop, target, distance };
+    return { code, name, amount, entry, profit, close, stop, target, distance, history, hypothesis };
   });
 }
 
@@ -84,7 +97,7 @@ async function loadHoldingPart(supabase: SupabaseClient) {
     const [plansRes, pricesRes] = await Promise.all([
       supabase
         .from("plans")
-        .select("code, entry_price, stop_loss_pct, target_price, stocks(name)")
+        .select("code, entry_price, stop_loss_pct, target_price, hypothesis_id, stocks(name), hypotheses(body)")
         .eq("status", "holding")
         .in("code", codes),
       supabase
@@ -92,7 +105,7 @@ async function loadHoldingPart(supabase: SupabaseClient) {
         .select("code, close")
         .in("code", codes)
         .order("trade_date", { ascending: false })
-        .limit(codes.length * 5),
+        .limit(codes.length * HISTORY_DAYS),
     ]);
     if (plansRes.error) throw new Error(`計画を読めませんでした: ${plansRes.error.message}`);
     if (pricesRes.error) throw new Error(`株価を読めませんでした: ${pricesRes.error.message}`);

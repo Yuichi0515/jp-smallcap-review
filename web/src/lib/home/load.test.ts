@@ -54,6 +54,25 @@ describe("buildHoldingRows", () => {
     expect(rows[1].distance?.targetReached).toBe(true);
   });
 
+  it("直近の終値を古い順にし、ひも付く仮説を付ける", () => {
+    const [row] = buildHoldingRows(
+      [{ code: "1111", amount: 1 }],
+      [
+        {
+          code: "1111",
+          entry_price: 1000,
+          stop_loss_pct: 20,
+          target_price: null,
+          hypothesis_id: "h1",
+          hypotheses: { body: "割安" },
+        },
+      ],
+      [1030, 1020, 1010].map((close) => ({ code: "1111", close })),
+    );
+    expect(row.history).toEqual([1010, 1020, 1030]);
+    expect(row.hypothesis).toEqual({ id: "h1", body: "割安" });
+  });
+
   it("日足や想定エントリー価格が無ければ距離は null", () => {
     const rows = buildHoldingRows(
       [{ code: "1111", amount: 1 }],
