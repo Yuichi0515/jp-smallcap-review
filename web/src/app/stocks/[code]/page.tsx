@@ -232,56 +232,37 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
           />
         ) : null}
       </Fold>
-
-      <h2>短期見通し</h2>
-      <h3>答え合わせ前</h3>
-      {d.pending.length === 0 ? (
-        <p>ありません</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>時間軸</th>
-              <th>期日</th>
-              <th>想定レンジ</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.pending.map((f) => (
-              <tr key={`${f.horizon}-${f.dueDate}`}>
-                <td>{HORIZON_LABELS[f.horizon] ?? f.horizon}</td>
-                <td>{f.dueDate}</td>
-                <td>
-                  {f.rangeLow ?? "-"} 〜 {f.rangeHigh ?? "-"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <h3>的中率（答え合わせ済み）</h3>
-      {d.stats.length === 0 ? (
-        <p>まだありません</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>時間軸</th>
-              <th>件数</th>
-              <th>的中率</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.stats.map((s) => (
-              <tr key={s.horizon}>
-                <td>{HORIZON_LABELS[s.horizon] ?? s.horizon}</td>
-                <td>{s.total}</td>
-                <td>{(s.hitRate * 100).toFixed(0)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <Fold
+        title="短期の見通し"
+        note={d.pending.length + d.stats.length > 0 ? `答え合わせ前 ${d.pending.length} 件` : "まだありません"}
+      >
+        {d.pending.length > 0 ? (
+          <>
+            <h3>答え合わせ前</h3>
+            <DataTable
+              heads={["時間軸", "期日", "想定レンジ"]}
+              rows={d.pending.map((f) => [
+                HORIZON_LABELS[f.horizon] ?? f.horizon,
+                f.dueDate,
+                `${f.rangeLow ?? "-"} 〜 ${f.rangeHigh ?? "-"}`,
+              ])}
+            />
+          </>
+        ) : null}
+        {d.stats.length > 0 ? (
+          <>
+            <h3>的中率（答え合わせ済み）</h3>
+            <DataTable
+              heads={["時間軸", "件数", "的中率"]}
+              rows={d.stats.map((s) => [
+                HORIZON_LABELS[s.horizon] ?? s.horizon,
+                s.total,
+                `${(s.hitRate * 100).toFixed(0)}%`,
+              ])}
+            />
+          </>
+        ) : null}
+      </Fold>
     </main>
   );
 }
