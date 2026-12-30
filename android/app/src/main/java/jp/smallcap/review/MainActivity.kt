@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -20,6 +21,7 @@ import jp.smallcap.review.push.PushConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -35,10 +37,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import jp.smallcap.review.candidates.CandidateDetailScreen
 import jp.smallcap.review.candidates.CandidatesScreen
@@ -47,6 +49,8 @@ import jp.smallcap.review.candidates.SupabaseCandidatesApi
 import jp.smallcap.review.holdings.HoldingsScreen
 import jp.smallcap.review.holdings.HoldingsViewModel
 import jp.smallcap.review.holdings.SupabaseHoldingsApi
+import jp.smallcap.review.home.HomeScreen
+import jp.smallcap.review.home.TaskTarget
 import jp.smallcap.review.notifications.NotificationsRepository
 import jp.smallcap.review.notifications.NotificationsScreen
 import jp.smallcap.review.notifications.SupabaseNotificationsApi
@@ -196,6 +200,21 @@ fun App(
     // アプリ内で開いている候補の銘柄コード（null なら一覧）
     var candidateCode by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = candidateCode != null && hypothesisId == null) { candidateCode = null }
+    val context = LocalContext.current
+
+    /** 仮説があればアプリの中で、無ければ Web の銘柄の画面を開く */
+    fun openTask(target: TaskTarget) {
+        when (target) {
+            TaskTarget.Notifications -> selected = Tab.NOTIFICATIONS
+            is TaskTarget.Holding -> {
+                hypothesisId = target.row.hypothesisId
+                val url = Config.webUrl(BuildConfig.WEB_URL, "/stocks/${target.row.code}")
+                if (target.row.hypothesisId == null && url != null) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+        }
+    }
     // 通知をタップして開かれたら「通知」タブを出す
     LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = Tab.NOTIFICATIONS }
     Scaffold(
@@ -241,11 +260,14 @@ fun App(
                     NotificationsScreen(repository, BuildConfig.WEB_URL) { hypothesisId = it }
                 }
                 Tab.HOME -> {
-                    TextButton(onClick = onSignOut) { Text("ログアウト") }
-                    if (summaryViewModel != null) {
-                        val summaryState by summaryViewModel.state.collectAsState()
-                        SummaryScreen(summaryState, onRetry = summaryViewModel::load)
+                    val holdings by holdingsViewModel.state.collectAsState()
+                    val summary = summaryViewModel?.state?.collectAsState()?.value?.ui
+                    // ホームを出すたびに未読を数え直す。読めないときは 0 件として扱う
+                    val unread by produceState(0) {
+                        val items = withContext(Dispatchers.IO) { repository.load() }.getOrDefault(emptyList())
+                        value = NotificationsRepository.unreadCount(items)
                     }
+                    HomeScreen(holdings, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
                 }
                 Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
                 Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
