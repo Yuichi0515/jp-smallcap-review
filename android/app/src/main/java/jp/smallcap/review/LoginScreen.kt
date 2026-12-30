@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import jp.smallcap.review.ui.AppColors
 
 @Composable
 fun LoginScreen(
@@ -31,6 +32,7 @@ fun LoginScreen(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
+        Text("小型株の観察と検証", color = AppColors.accent, style = MaterialTheme.typography.titleLarge)
         Text("ログイン", style = MaterialTheme.typography.headlineMedium)
         if (configError != null) {
             Text(configError, color = MaterialTheme.colorScheme.error)
@@ -56,7 +58,7 @@ fun LoginScreen(
             enabled = !state.busy && configError == null,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("ログイン")
+            Text(if (state.busy) "ログインしています…" else "ログイン")
         }
     }
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,9 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import jp.smallcap.review.holdings.NO_VALUE
@@ -22,6 +18,7 @@ import jp.smallcap.review.holdings.stockLabel
 import jp.smallcap.review.ui.AppColors
 import jp.smallcap.review.ui.AppIcons
 import jp.smallcap.review.ui.Note
+import jp.smallcap.review.ui.SegmentTabs
 
 /** 候補の一覧。戦略を選ぶと、その戦略の候補に変わる */
 @Composable
@@ -42,7 +39,7 @@ fun CandidatesList(
         item {
             Text("候補", style = MaterialTheme.typography.headlineMedium)
             if (targets.isNotEmpty()) TargetBox(targets, onOpen)
-            StrategyTabs(state.strategy, onSelect)
+            SegmentTabs(Strategy.entries.map { it to it.label }, state.strategy, onSelect)
             state.error?.let { Text(it, color = AppColors.loss) }
             if (state.loading) Text("読み込み中…")
             if (state.result != null) {
@@ -71,25 +68,6 @@ private fun TargetBox(targets: List<TargetCompany>, onOpen: (String) -> Unit) {
                 Note(t.reason, Modifier.padding(end = 8.dp))
                 Icon(AppIcons.next, contentDescription = null, Modifier.size(20.dp))
             }
-        }
-    }
-}
-
-/** 戦略の切り替え。選んでいるものだけ白くする */
-@Composable
-private fun StrategyTabs(selected: Strategy, onSelect: (Strategy) -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Row(Modifier.padding(vertical = 14.dp).fillMaxWidth().clip(shape).background(AppColors.tint).padding(4.dp)) {
-        Strategy.entries.forEach { s ->
-            val on = s == selected
-            Text(
-                s.label,
-                Modifier.weight(1f).clip(shape).background(if (on) Color.White else Color.Transparent)
-                    .selectable(on, role = Role.Tab) { onSelect(s) }.padding(vertical = 12.dp),
-                color = if (on) AppColors.accent else AppColors.sub,
-                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }
