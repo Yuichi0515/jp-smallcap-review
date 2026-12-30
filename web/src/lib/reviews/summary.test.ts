@@ -36,7 +36,9 @@ describe("buildSummary", () => {
       nearStop: false,
       stopBroken: false,
       targetReached: false,
-    }, history: [], hypothesis: null,
+    },
+    history: [],
+    hypothesis: null,
   };
 
   it("指示文に前置きを出さない旨を含む", () => {
