@@ -37,7 +37,7 @@ export type PlanInput = {
 };
 
 export type Plan = {
-  /** 1 銘柄の目安額 */
+  /** 1 銘柄の上限（資金と同じ） */
   perPositionBudget: number;
   /** 使っている額 */
   used: number;
@@ -76,7 +76,8 @@ export function calcPlan(input: PlanInput, params: Partial<PlanParams> = {}): Pl
   const { capital, maxPositions, stopLossPct } = { ...PLAN_DEFAULTS, ...params };
   const { entry, holdings, avgVol, target } = input;
 
-  const perPositionBudget = capital / maxPositions;
+  // 1〜2 銘柄に集中する方針のため、同時保有の上限では割らない
+  const perPositionBudget = capital;
   const used = holdings.reduce((sum, h) => sum + h.avg_cost * h.qty, 0);
   const remaining = Math.max(capital - used, 0);
   const canAdd = holdings.length < maxPositions;
