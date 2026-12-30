@@ -1,5 +1,6 @@
 package jp.smallcap.review.home
 
+import jp.smallcap.review.candidates.TargetCompany
 import jp.smallcap.review.holdings.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,19 +16,21 @@ class HomeTasksTest {
     }
 
     @Test
-    fun `損切り割れ、接近、目標到達、通知の順に並べる`() {
-        val tasks = buildHomeTasks(listOf(row("1", 1100), row("2", 1300, 1200), row("3", 820), row("4", 700)), 2)
-        assertEquals(listOf("A4を売るか決める", "A3を売るか決める", "A2を売るか決める", "通知を 2 件読む"), tasks.map { it.title })
-        assertEquals(listOf(true, true, false, false), tasks.map { it.urgent })
+    fun `損切り割れ、接近、目標到達、分析、通知の順に並べる`() {
+        val holdings = listOf(row("1", 1100), row("2", 1300, 1200), row("3", 820), row("4", 700))
+        val tasks = buildHomeTasks(holdings, listOf(TargetCompany("8", "A社", emptyList()), TargetCompany("9", "B社", emptyList())), 2)
+        assertEquals(listOf("A4を売るか決める", "A3を売るか決める", "A2を売るか決める", "候補の 2 社を分析する", "通知を 2 件読む"), tasks.map { it.title })
+        assertEquals(listOf(true, true, false, false, false), tasks.map { it.urgent })
         assertEquals(
             listOf("損切りラインを割っています", "損切りまで 2.4%", "目標の 1,200円に届きました"),
             tasks.take(3).map { it.detail },
         )
+        assertEquals("A社、B社", tasks[3].detail)
         assertEquals(TaskTarget.Notifications, tasks.last().target)
     }
 
     @Test
-    fun `何も無ければ空にする`() = assertTrue(buildHomeTasks(listOf(row("1", 1100)), 0).isEmpty())
+    fun `何も無ければ空にする`() = assertTrue(buildHomeTasks(listOf(row("1", 1100)), emptyList(), 0).isEmpty())
 
     @Test
     fun `株数、損益、古い順の終値、仮説の本文が入る`() {
