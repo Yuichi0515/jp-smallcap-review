@@ -56,6 +56,15 @@ Batch daily が「取りこぼしが 6 営業日以上あります（<最初の�
 3. 記録が何も無ければ、`supabase/ops/batch_daily_schedule.sql` をもう一度実行する
 4. その日の分は **Actions → Batch daily → Run workflow**（対象日は空）で手動で起動する
 
+## データベースの容量を減らす
+
+Supabase の無料プランは、データベースが 500 MB まで。**Batch prune prices** が毎月 2 日に、当月の月初から 13 か月さかのぼった月初より前の日足（`daily_prices`）を消す。
+
+- 消す行数だけ見る: **Actions → Batch prune prices → Run workflow**（`dry_run` にチェックのまま）
+- すぐ消す: 同じ画面で `dry_run` のチェックを外して実行する
+- 最初の 1 回だけ、消したあとに SQL Editor で `vacuum full daily_prices;` を実行する。自動の vacuum は空いた場所を再利用するだけで、データベースの大きさの数字は下がらない。実行中は `daily_prices` が読み書きできないので、18:00 の日次処理と重ならない時間にする
+- 消したあとは「残した最古の日から 250 営業日後」より前の指標を計算し直せない（`jpsc.metrics.compute.PRICE_DAYS`）。古い期間の指標を計算し直すときは、先に済ませる
+
 ## 止める・戻す
 
 - 日次処理を止める: `select cron.unschedule('batch-daily-dispatch');`（再開は `batch_daily_schedule.sql` を再実行）。GitHub 側は **Actions → Batch daily → … → Disable workflow**
