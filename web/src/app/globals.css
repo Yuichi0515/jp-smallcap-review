@@ -1,21 +1,165 @@
+/* 色は、ここの変数だけを使う。 */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color-scheme: light;
+  --accent: #6b2fa0; /* 押せる所、選んでいる所、株価の線 */
+  --accent-dark: #4a1f72;
+  --tint: #f1ebf6; /* 今日やること、次の作業、タブや印の下地 */
+  --gain: #1b7340; /* 利益 */
+  --loss: #b3261e; /* 損失、急ぎの注意 */
+  --loss-tint: #fdf1f0;
+  --caution: #7a4300; /* 過熱などの軽い注意 */
+  --caution-tint: #fbe9d0;
+  --ink: #1c1524;
+  --sub: #5f566b;
+  --line: #e4dcec;
+  --field: #a99bb8; /* 入力欄の枠 */
+  font-family: var(--font-zen-kaku), "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
 }
 
 body {
+  box-sizing: border-box;
   margin: 0 auto;
-  max-width: 960px;
-  padding: 16px;
-  line-height: 1.6;
+  max-width: 1160px;
+  padding: 0 24px 48px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
 }
+
+h1 {
+  margin: 16px 0;
+  font-size: 26px;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 32px 0 8px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+h3 { margin: 20px 0 6px; font-size: 16px; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-dark); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+small { font-size: 13px; }
+table { border-collapse: collapse; }
+
+th,
+td {
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+dt { color: var(--sub); font-size: 13px; }
+dd { margin: 0 0 10px; }
+
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #cbb8db;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover { background: var(--tint); }
+button:disabled { opacity: 0.6; cursor: default; }
+
+input:not([type="checkbox"], [type="radio"], [type="file"]),
+select,
+textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+pre { overflow-x: auto; font: inherit; }
 
 form.stack {
   display: grid;
   gap: 12px;
   max-width: 360px;
 }
+form.stack label { display: grid; gap: 4px; }
+.error { color: var(--loss); }
 
-.error {
-  color: #c62828;
+.badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  background: #fff;
+}
+
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.site-header :is(a, summary) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.site-header :is([aria-current], [data-current]) {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.site-header details { position: relative; }
+
+.site-header .menu {
+  position: absolute;
+  right: 0;
+  display: grid;
+  gap: 4px;
+  padding: 8px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+@media (max-width: 600px) {
+  body { padding: 0 16px 32px; }
+  .site-header nav { gap: 0 12px; }
+  main table { display: block; overflow-x: auto; }
 }

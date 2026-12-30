@@ -3,9 +3,7 @@ import { formatYen } from "@/lib/candidates/format";
 import { formatPrice, formatProfit, formatQty } from "@/lib/home/format";
 import { loadHome } from "@/lib/home/load";
 import { stockLabel } from "@/lib/stocks/label";
-import { loadUnreadCount } from "@/lib/notifications/store";
 import { createClient } from "@/lib/supabase/server";
-import { logout } from "./actions";
 
 function pct(v: number | null | undefined): string {
   return v === null || v === undefined ? "-" : `${(v * 100).toFixed(1)}%`;
@@ -14,42 +12,11 @@ function pct(v: number | null | undefined): string {
 /** ホーム。資金の使い方、保有、今日の候補を 1 画面で見せる。 */
 export default async function HomePage() {
   const supabase = await createClient();
-  const [claimsRes, home, unread] = await Promise.all([
-    supabase.auth.getClaims(),
-    loadHome(supabase),
-    loadUnreadCount(supabase),
-  ]);
-  const email = claimsRes.data?.claims.email;
+  const home = await loadHome(supabase);
 
   return (
     <main>
       <h1>ホーム</h1>
-      <p>ログイン中: {email}</p>
-      <nav aria-label="メニュー">
-        <Link href="/hypotheses" style={{ marginRight: "1rem" }}>
-          仮説
-        </Link>
-        <Link href="/candidates" style={{ marginRight: "1rem" }}>
-          候補
-        </Link>
-        <Link href="/tuning" style={{ marginRight: "1rem" }}>
-          チューニング
-        </Link>
-        <Link href="/reviews" style={{ marginRight: "1rem" }}>
-          振り返り
-        </Link>
-        <Link href="/proposals" style={{ marginRight: "1rem" }}>
-          改善提案
-        </Link>
-        <Link href="/import"style={{ marginRight: "1rem" }}>
-          保有の取り込み
-        </Link>
-        <Link href="/settings" style={{ marginRight: "1rem" }}>
-          設定
-        </Link>
-        <Link href="/notifications">通知（未読 {unread}）</Link>
-      </nav>
-
       <h2>資金</h2>
       <p>
         使っている額: {formatYen(home.used)} / {formatYen(home.capital)}
@@ -124,10 +91,6 @@ export default async function HomePage() {
       <p>
         {home.runDate ?? "未実行"}: {home.candidateCount} 件 <Link href="/candidates">候補を見る</Link>
       </p>
-
-      <form action={logout}>
-        <button type="submit">ログアウト</button>
-      </form>
     </main>
   );
 }
