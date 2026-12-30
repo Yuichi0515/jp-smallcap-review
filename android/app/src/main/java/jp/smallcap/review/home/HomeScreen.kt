@@ -98,7 +98,7 @@ private fun Holdings(rows: List<PlanRow>, onOpen: (PlanRow) -> Unit) {
         Text(if (rows.isEmpty()) "保有はありません" else "保有 ${rows.size} 銘柄", style = MaterialTheme.typography.titleLarge)
         if (rows.size > 1) Note("損益の合計 ${signedYen(rows.sumOf { it.profit.yen ?: 0.0 })}")
     }
-    if (rows.size == 1) SingleHolding(rows[0]) { onOpen(rows[0]) } else rows.forEach { HoldingCard(it) { onOpen(it) } }
+    if (rows.size == 1) SingleHolding(rows[0]) { onOpen(rows[0]) } else rows.forEach { HoldingCard(it, { onOpen(it) }) }
 }
 
 @Composable
@@ -128,9 +128,9 @@ private fun SingleHolding(row: PlanRow, onOpen: () -> Unit) {
     }
 }
 
-/** 保有が 2 銘柄以上のとき。急ぎの銘柄は赤い下地にする */
+/** 一覧の 1 銘柄。急ぎの銘柄は赤い下地にする。extra は、その下に足すもの */
 @Composable
-fun HoldingCard(row: PlanRow, onOpen: () -> Unit) {
+fun HoldingCard(row: PlanRow, onOpen: () -> Unit, extra: @Composable () -> Unit = {}) {
     val alert = row.tone == RowTone.RED
     val box = if (alert) Modifier.clip(corner).background(AppColors.lossTint) else Modifier
     Column(box.fillMaxWidth().clickable(onClick = onOpen).padding(if (alert) 12.dp else 0.dp), Arrangement.spacedBy(6.dp)) {
@@ -140,6 +140,7 @@ fun HoldingCard(row: PlanRow, onOpen: () -> Unit) {
             ProfitText(row, MaterialTheme.typography.titleMedium, Modifier.width(104.dp))
         }
         PriceRuler(row)
+        extra()
         if (!alert) HorizontalDivider(Modifier.padding(top = 8.dp), color = AppColors.line)
     }
 }
