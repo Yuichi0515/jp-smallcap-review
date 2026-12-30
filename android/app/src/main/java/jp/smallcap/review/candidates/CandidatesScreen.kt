@@ -26,21 +26,29 @@ import jp.smallcap.review.Config
 import jp.smallcap.review.holdings.NO_VALUE
 import jp.smallcap.review.holdings.stockLabel
 import jp.smallcap.review.ui.AppColors
+import jp.smallcap.review.ui.AppIcons
 import jp.smallcap.review.ui.Note
 
 /** 候補の一覧。戦略を選ぶと、その戦略の候補に変わる */
 @Composable
-fun CandidatesScreen(viewModel: CandidatesViewModel, onOpen: (String) -> Unit) {
+fun CandidatesScreen(viewModel: CandidatesViewModel, targets: List<TargetCompany>, onAnalyze: (String) -> Unit, onOpen: (String) -> Unit) {
     val state by viewModel.state.collectAsState()
-    CandidatesList(state, viewModel::load, onOpen)
+    CandidatesList(state, targets, viewModel::load, onAnalyze, onOpen)
 }
 
 @Composable
-fun CandidatesList(state: CandidatesState, onSelect: (Strategy) -> Unit, onOpen: (String) -> Unit) {
+fun CandidatesList(
+    state: CandidatesState,
+    targets: List<TargetCompany>,
+    onSelect: (Strategy) -> Unit,
+    onAnalyze: (String) -> Unit,
+    onOpen: (String) -> Unit,
+) {
     val rows = state.result?.rows.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 20.dp)) {
         item {
             Text("候補", style = MaterialTheme.typography.headlineMedium)
+            if (targets.isNotEmpty()) TargetBox(targets, onAnalyze)
             StrategyTabs(state.strategy, onSelect)
             state.error?.let { Text(it, color = AppColors.loss) }
             if (state.loading) Text("読み込み中…")
@@ -54,6 +62,22 @@ fun CandidatesList(state: CandidatesState, onSelect: (Strategy) -> Unit, onOpen:
         items(rows.size, key = { "${rows[it].code}-$it" }) { i ->
             CandidateItem(rows[i]) { onOpen(rows[i].code) }
             HorizontalDivider(color = AppColors.line)
+        }
+    }
+}
+
+/** 今日分析する会社。押すと onAnalyze に銘柄コードを渡す */
+@Composable
+private fun TargetBox(targets: List<TargetCompany>, onOpen: (String) -> Unit) {
+    Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppColors.tint).padding(16.dp, 12.dp)) {
+        Text("今日分析する会社 ${targets.size} 社", style = MaterialTheme.typography.titleLarge)
+        targets.forEachIndexed { i, t ->
+            if (i > 0) HorizontalDivider(color = AppColors.line)
+            Row(Modifier.fillMaxWidth().clickable { onOpen(t.code) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(t.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Note(t.reason, Modifier.padding(end = 8.dp))
+                Icon(AppIcons.next, contentDescription = null, Modifier.size(20.dp))
+            }
         }
     }
 }

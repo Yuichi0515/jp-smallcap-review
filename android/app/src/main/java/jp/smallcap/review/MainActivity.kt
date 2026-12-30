@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import jp.smallcap.review.push.PushConfig
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +48,8 @@ import jp.smallcap.review.candidates.CandidateDetailScreen
 import jp.smallcap.review.candidates.CandidatesScreen
 import jp.smallcap.review.candidates.CandidatesViewModel
 import jp.smallcap.review.candidates.SupabaseCandidatesApi
+import jp.smallcap.review.candidates.TargetCompany
+import jp.smallcap.review.candidates.loadTargets
 import jp.smallcap.review.holdings.HoldingsScreen
 import jp.smallcap.review.holdings.HoldingsViewModel
 import jp.smallcap.review.holdings.SupabaseHoldingsApi
@@ -193,6 +197,12 @@ fun App(
     val candidatesViewModel = remember {
         CandidatesViewModel(SupabaseCandidatesApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
     }
+    // 今日分析する会社。読めなくても、ほかの画面は止めない
+    val targets by produceState(emptyList<TargetCompany>()) {
+        val rest = SupabaseRest(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken)
+        val today = LocalDate.now(ZoneId.of("Asia/Tokyo"))
+        value = withContext(Dispatchers.IO) { runCatching { loadTargets(rest, today) }.getOrDefault(emptyList()) }
+    }
     var selected by rememberSaveable { mutableStateOf(Tab.HOME) }
     // アプリ内で開いている仮説の id（null なら一覧）。戻ると元のタブの一覧に戻る
     var hypothesisId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -202,16 +212,18 @@ fun App(
     BackHandler(enabled = candidateCode != null && hypothesisId == null) { candidateCode = null }
     val context = LocalContext.current
 
+    fun openWeb(path: String) {
+        Config.webUrl(BuildConfig.WEB_URL, path)?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+    }
+
     /** 仮説があればアプリの中で、無ければ Web の銘柄の画面を開く */
     fun openTask(target: TaskTarget) {
         when (target) {
+            TaskTarget.Candidates -> selected = Tab.CANDIDATES
             TaskTarget.Notifications -> selected = Tab.NOTIFICATIONS
             is TaskTarget.Holding -> {
                 hypothesisId = target.row.hypothesisId
-                val url = Config.webUrl(BuildConfig.WEB_URL, "/stocks/${target.row.code}")
-                if (target.row.hypothesisId == null && url != null) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
+                if (target.row.hypothesisId == null) openWeb("/stocks/${target.row.code}")
             }
         }
     }
@@ -267,10 +279,10 @@ fun App(
                         val items = withContext(Dispatchers.IO) { repository.load() }.getOrDefault(emptyList())
                         value = NotificationsRepository.unreadCount(items)
                     }
-                    HomeScreen(holdings, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
+                    HomeScreen(holdings, targets, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
                 }
                 Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel) { openTask(TaskTarget.Holding(it)) }
-                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
+                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel, targets, { openWeb("/stocks/$it#analysis") }) { candidateCode = it }
             }
         }
     }

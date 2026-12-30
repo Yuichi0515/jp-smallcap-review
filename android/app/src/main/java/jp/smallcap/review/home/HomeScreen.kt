@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import jp.smallcap.review.CAPITAL_JPY
 import jp.smallcap.review.SummaryUi
 import jp.smallcap.review.candidateText
+import jp.smallcap.review.candidates.TargetCompany
 import jp.smallcap.review.holdings.HoldingsState
 import jp.smallcap.review.holdings.PlanRow
 import jp.smallcap.review.holdings.RowTone
@@ -45,6 +46,7 @@ private val corner = RoundedCornerShape(12.dp)
 @Composable
 fun HomeScreen(
     state: HoldingsState,
+    targets: List<TargetCompany>,
     unread: Int,
     summary: SummaryUi?,
     onOpen: (TaskTarget) -> Unit,
@@ -63,7 +65,7 @@ fun HomeScreen(
             }
             data == null -> Text("読み込み中…")
             else -> {
-                TaskBox(buildHomeTasks(data.holding, unread), onOpen)
+                TaskBox(buildHomeTasks(data.holding, targets, unread), onOpen)
                 Holdings(sortByUrgency(data.holding)) { onOpen(TaskTarget.Holding(it)) }
             }
         }
