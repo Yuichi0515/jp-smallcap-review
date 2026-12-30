@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { calcPlan, type Holding, PLAN_DEFAULTS } from "@/lib/plan/calc";
 import { type HypothesisFormState, savePlanAction } from "../actions";
+import styles from "./detail.module.css";
 
 const initial: HypothesisFormState = { error: null };
 
@@ -31,8 +32,7 @@ export function PlanForm({
 
   return (
     <section>
-      <h2>売買計画</h2>
-      <form action={action}>
+      <form action={action} className={styles.plan}>
         <input type="hidden" name="id" value={id} />
         <label>
           想定エントリー価格
@@ -58,7 +58,7 @@ export function PlanForm({
           />
         </label>
         {plan ? (
-          <dl>
+          <dl className={styles.preview}>
             <dt>株数</dt>
             <dd>{plan.qty.toLocaleString("ja-JP")} 株</dd>
             <dt>損切りライン</dt>

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { buildHoldingRows, loadHome } from "./load";
+import { buildHoldingRows, loadHome, loadHypothesisPlan } from "./load";
 
 type Res = { data?: unknown; error?: unknown; count?: number | null };
 
@@ -237,5 +237,31 @@ describe("loadHome", () => {
     expect(events).toContain("start:daily_prices");
     release();
     await p;
+  });
+});
+
+describe("loadHypothesisPlan", () => {
+  const plan = (status: string, entry_price: number) => ({
+    code: "1111",
+    status,
+    entry_price,
+    stop_loss_pct: 20,
+    target_price: null,
+    budget_jpy: "20000",
+  });
+
+  it("保有中の計画を優先し、株数と損切りラインを出す", async () => {
+    const client = fakeSupabase({
+      plans: [{ data: [plan("planned", 500), plan("holding", 1000)], error: null }],
+      daily_prices: [{ data: [{ code: "1111", close: 1100 }], error: null }],
+    });
+    const r = await loadHypothesisPlan(client, "h1");
+    expect(r?.holding).toBe(true);
+    expect(r?.row).toMatchObject({ entry: 1000, stop: 800, close: 1100, amount: 20000 });
+    expect(r?.row.profit.qty).toBe(20);
+  });
+
+  it("計画が無ければ null", async () => {
+    expect(await loadHypothesisPlan(fakeSupabase({ plans: [{ data: [], error: null }] }), "h1")).toBeNull();
   });
 });

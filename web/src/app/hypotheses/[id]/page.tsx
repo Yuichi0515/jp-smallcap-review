@@ -4,16 +4,24 @@ import {
   formatOku,
   formatPercent,
   formatYen,
+  type HypothesisCheck,
   loadHypothesisChecks,
   VERDICT_LABELS,
 } from "@/lib/hypotheses/checks";
 import { loadHypothesis } from "@/lib/hypotheses/detail";
 import { loadGrowthCheck } from "@/lib/hypotheses/growth";
-import { HYPOTHESIS_STATUSES, STATUS_LABELS } from "@/lib/hypotheses/load";
+import { STATUS_LABELS } from "@/lib/hypotheses/load";
+import { loadPriceChange } from "@/lib/hypotheses/price";
+import { formatPrice, formatQty } from "@/lib/home/format";
+import { loadHypothesisPlan } from "@/lib/home/load";
 import { loadAvgVolume, loadHoldings } from "@/lib/plan/store";
+import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
+import { PriceRuler } from "../../price-figure";
+import list from "../hypotheses.module.css";
 import { GrowthForm } from "./growth-form";
 import { PlanForm } from "./plan-form";
+import styles from "./detail.module.css";
 import { StatusForm } from "./status-form";
 
 /** 仮説の詳細。他のユーザーの仮説や存在しない id は 404。 */
@@ -27,75 +35,112 @@ export default async function HypothesisDetailPage({
   const h = await loadHypothesis(supabase, id);
   if (!h) notFound();
 
-  const [holdings, avgVol, checks, growth] = await Promise.all([
+  const [holdings, avgVol, checks, growth, price, plan] = await Promise.all([
     loadHoldings(supabase),
     loadAvgVolume(supabase, h.code),
     loadHypothesisChecks(supabase, h.id),
     loadGrowthCheck(supabase, h.id),
+    // 株価が読めなくても、ほかの内容は出す。
+    loadPriceChange(supabase, h.code, h.createdDate).catch(() => null),
+    loadHypothesisPlan(supabase, h.id),
   ]);
-  const options = HYPOTHESIS_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
+  const [latest, ...older] = checks;
+  const loss = plan?.row.entry && plan.row.stop && plan.row.profit.qty !== null
+    ? (plan.row.entry - plan.row.stop) * plan.row.profit.qty
+    : null;
 
   return (
     <main>
-      <p>
-        <Link href="/hypotheses">← 仮説の一覧</Link>
-      </p>
-      <h1>仮説</h1>
-      <dl>
-        <dt>銘柄</dt>
-        <dd>
-          <Link href={`/stocks/${encodeURIComponent(h.code)}`}>
-            {h.name ?? "-"}（{h.code}）
-          </Link>
-        </dd>
-        <dt>状態</dt>
-        <dd>{STATUS_LABELS[h.status]}</dd>
-        <dt>作成日</dt>
-        <dd>{h.createdDate}</dd>
-        <dt>本文</dt>
-        <dd style={{ whiteSpace: "pre-wrap" }}>{h.body}</dd>
-      </dl>
-      <section>
-        <h2>決算後の検証</h2>
-        {checks.length === 0 ? (
-          <p>まだ決算は出ていません</p>
-        ) : (
-          <ul>
-            {checks.map((c) => (
-              <li key={c.id}>
-                <p>
-                  {c.disclosedDate}　{VERDICT_LABELS[c.verdict]}
-                  {c.reasons.length > 0 ? `：${c.reasons.join("、")}` : ""}
-                </p>
-                <p>
-                  営業利益の伸び {formatPercent(c.opGrowth)}／売上の伸び{" "}
-                  {formatPercent(c.salesGrowth)}
-                </p>
-                <p>
-                  会社予想の営業利益 {formatOku(c.forecastOpBefore)} → {formatOku(c.forecastOpNow)}
-                </p>
-                <p>
-                  株価 {formatYen(c.priceStart)} → {formatYen(c.priceNow)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section>
-        <h2>将来性の確認</h2>
-        {growth.ok ? (
-          <GrowthForm
-            key={`${growth.check.graduates}-${growth.check.product}-${growth.check.note}`}
-            id={h.id}
-            check={growth.check}
-          />
-        ) : (
-          <p>{growth.error}</p>
-        )}
-      </section>
-      <StatusForm id={h.id} status={h.status} options={options} />
-      <PlanForm id={h.id} holdings={holdings} avgVol={avgVol} />
+      <header className={styles.header}>
+        <div>
+          <span>
+            {STATUS_LABELS[h.status]}、{h.createdDate} に作成
+          </span>
+          <h1>{stockLabel(h.name, h.code)}</h1>
+        </div>
+        <div className={styles.change}>
+          <strong className={(price?.rate ?? 0) < 0 ? list.loss : list.gain}>
+            {formatPercent(price?.rate ?? null)}
+          </strong>
+          <span>作成からの株価</span>
+        </div>
+        <Link className={styles.button} href={`/stocks/${encodeURIComponent(h.code)}`}>
+          銘柄を見る
+        </Link>
+      </header>
+
+      <h2>なぜ有望か</h2>
+      <p className={styles.body}>{h.body}</p>
+
+      <h2>決算と比べた結果</h2>
+      {latest ? <Check c={latest} /> : <p>まだ決算は出ていません</p>}
+      {older.length > 0 ? (
+        <details>
+          <summary>前の決算 {older.length} 件を見る</summary>
+          {older.map((c) => (
+            <Check key={c.id} c={c} />
+          ))}
+        </details>
+      ) : null}
+
+      <h2>売買の計画{plan && !plan.holding ? "（まだ買っていません）" : ""}</h2>
+      {plan ? (
+        <>
+          <PriceRuler holding={plan.row} big />
+          <dl className={styles.facts}>
+            <Fact label="株数" value={formatQty(plan.row.profit.qty)} />
+            <Fact label="使う金額" value={formatPrice(Math.round(plan.row.amount))} />
+            <Fact label="損切りしたときの損失" value={formatPrice(loss === null ? null : Math.round(loss))} />
+          </dl>
+        </>
+      ) : null}
+      <details open={!plan}>
+        <summary>{plan ? "新しい計画を立てる" : "計画を立てる"}</summary>
+        <PlanForm id={h.id} holdings={holdings} avgVol={avgVol} />
+      </details>
+
+      <h2>将来性の確認</h2>
+      {growth.ok ? (
+        <GrowthForm
+          key={`${growth.check.graduates}-${growth.check.product}-${growth.check.note}`}
+          id={h.id}
+          check={growth.check}
+        />
+      ) : (
+        <p>{growth.error}</p>
+      )}
+
+      <StatusForm id={h.id} status={h.status} />
     </main>
+  );
+}
+
+function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <strong>{value}</strong>
+        <small>{note}</small>
+      </dd>
+    </div>
+  );
+}
+
+/** 決算 1 回分の検証。 */
+function Check({ c }: { c: HypothesisCheck }) {
+  return (
+    <>
+      <p>
+        <span className={c.verdict === "warning" ? list.warning : list.onTrack}>{VERDICT_LABELS[c.verdict]}</span>{" "}
+        {c.disclosedDate} の決算{c.reasons.length > 0 ? `：${c.reasons.join("、")}` : ""}
+      </p>
+      <dl className={styles.facts}>
+        <Fact label="営業利益の伸び" value={formatPercent(c.opGrowth)} />
+        <Fact label="売上の伸び" value={formatPercent(c.salesGrowth)} />
+        <Fact label="営業利益の会社予想" value={formatOku(c.forecastOpNow)} note={`前は ${formatOku(c.forecastOpBefore)}`} />
+        <Fact label="株価" value={formatYen(c.priceNow)} note={`作成時は ${formatYen(c.priceStart)}`} />
+      </dl>
+    </>
   );
 }
