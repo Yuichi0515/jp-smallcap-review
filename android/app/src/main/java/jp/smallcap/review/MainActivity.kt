@@ -3,6 +3,7 @@ package jp.smallcap.review
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -20,14 +21,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,13 +54,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.jan.supabase.auth.auth
+import jp.smallcap.review.ui.AppColors
+import jp.smallcap.review.ui.AppIcons
+import jp.smallcap.review.ui.AppTheme
 
-private val TAB_TITLES = listOf("通知", "サマリー", "保有", "候補")
-private const val SUMMARY_TAB = 1
-private const val HOLDINGS_TAB = 2
+/** 下のタブ。並びは宣言の順 */
+private enum class Tab(val title: String, val icon: ImageVector) {
+    HOME("ホーム", AppIcons.home),
+    HOLDINGS("保有", AppIcons.holdings),
+    CANDIDATES("候補", AppIcons.candidates),
+    NOTIFICATIONS("通知", AppIcons.notifications),
+}
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -99,8 +112,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 画面はいつも白いので、時計や電池の文字は端末の設定によらず濃い色にする
+        val bar = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        enableEdgeToEdge(bar, bar)
         setContent {
-            MaterialTheme {
+            AppTheme {
                 val state by authViewModel.state.collectAsState()
                 when {
                     state.checking -> Unit
@@ -173,7 +189,7 @@ fun App(
     val candidatesViewModel = remember {
         CandidatesViewModel(SupabaseCandidatesApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
     }
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf(Tab.HOME) }
     // アプリ内で開いている仮説の id（null なら一覧）。戻ると元のタブの一覧に戻る
     var hypothesisId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = hypothesisId != null) { hypothesisId = null }
@@ -181,16 +197,22 @@ fun App(
     var candidateCode by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = candidateCode != null && hypothesisId == null) { candidateCode = null }
     // 通知をタップして開かれたら「通知」タブを出す
-    LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = 0 }
+    LaunchedEffect(openNotificationsSignal) { if (openNotificationsSignal > 0) selected = Tab.NOTIFICATIONS }
     Scaffold(
         bottomBar = {
             NavigationBar {
-                TAB_TITLES.forEachIndexed { index, title ->
+                Tab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = selected == index,
-                        onClick = { selected = index },
-                        icon = {},
-                        label = { Text(title) },
+                        selected = selected == tab,
+                        // 銘柄や仮説を開いたままタブを押したら、そのタブの一覧を出す
+                        onClick = {
+                            selected = tab
+                            hypothesisId = null
+                            candidateCode = null
+                        },
+                        icon = { Icon(tab.icon, contentDescription = null) },
+                        label = { Text(tab.title) },
+                        colors = NavigationBarItemDefaults.colors(selectedTextColor = AppColors.accent),
                     )
                 }
             }
@@ -214,19 +236,19 @@ fun App(
         }
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (selected) {
-                0 -> {
+                Tab.NOTIFICATIONS -> {
                     if (banner != null) Text(banner, color = MaterialTheme.colorScheme.error)
                     NotificationsScreen(repository, BuildConfig.WEB_URL) { hypothesisId = it }
                 }
-                SUMMARY_TAB -> {
+                Tab.HOME -> {
                     TextButton(onClick = onSignOut) { Text("ログアウト") }
                     if (summaryViewModel != null) {
                         val summaryState by summaryViewModel.state.collectAsState()
                         SummaryScreen(summaryState, onRetry = summaryViewModel::load)
                     }
                 }
-                HOLDINGS_TAB -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
-                else -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
+                Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
+                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
             }
         }
     }
