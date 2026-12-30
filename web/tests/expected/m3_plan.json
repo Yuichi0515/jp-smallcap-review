@@ -328,5 +328,85 @@
     "target_reached": true
    }
   }
+ ],
+ "profit_cases": [
+  {
+   "name": "G1 利益が出ている",
+   "input": {
+    "entry": 1000,
+    "amount": 40000,
+    "close": 1150
+   },
+   "expected": {
+    "qty": 40,
+    "profit_yen": 6000,
+    "profit_rate": 0.15
+   }
+  },
+  {
+   "name": "G2 損失が出ている",
+   "input": {
+    "entry": 1000,
+    "amount": 40000,
+    "close": 790
+   },
+   "expected": {
+    "qty": 40,
+    "profit_yen": -8400,
+    "profit_rate": -0.21
+   }
+  },
+  {
+   "name": "G3 取得単価と同じなら 0",
+   "input": {
+    "entry": 500,
+    "amount": 50000,
+    "close": 500
+   },
+   "expected": {
+    "qty": 100,
+    "profit_yen": 0,
+    "profit_rate": 0.0
+   }
+  },
+  {
+   "name": "G4 取得単価に小数がある",
+   "input": {
+    "entry": 652.5,
+    "amount": 65250,
+    "close": 700
+   },
+   "expected": {
+    "qty": 100,
+    "profit_yen": 4750,
+    "profit_rate": 0.072797
+   }
+  },
+  {
+   "name": "G5 終値が無ければ損益を出さない",
+   "input": {
+    "entry": 1000,
+    "amount": 40000,
+    "close": null
+   },
+   "expected": {
+    "qty": 40,
+    "profit_yen": null,
+    "profit_rate": null
+   }
+  },
+  {
+   "name": "G6 取得単価が無ければ株数も損益も出さない",
+   "input": {
+    "entry": null,
+    "amount": 40000,
+    "close": 1150
+   },
+   "expected": {
+    "qty": null,
+    "profit_yen": null,
+    "profit_rate": null
+   }
+  }
  ]
 }

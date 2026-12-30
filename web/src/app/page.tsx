@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatYen } from "@/lib/candidates/format";
+import { formatPrice, formatProfit, formatQty } from "@/lib/home/format";
 import { loadHome } from "@/lib/home/load";
 import { stockLabel } from "@/lib/stocks/label";
 import { loadUnreadCount } from "@/lib/notifications/store";
@@ -61,53 +62,62 @@ export default async function HomePage() {
       {home.holdings.length === 0 ? (
         <p>保有はありません</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>銘柄</th>
-              <th>現在値</th>
-              <th>損切りライン</th>
-              <th>損切りまで</th>
-              <th>目標まで</th>
-              <th>状態</th>
-            </tr>
-          </thead>
-          <tbody>
-            {home.holdings.map((h) => {
-              const d = h.distance;
-              const alert = d !== null && (d.nearStop || d.stopBroken || d.targetReached);
-              const state = d?.stopBroken
-                ? "損切り割れ"
-                : d?.nearStop
-                  ? "損切り接近"
-                  : d?.targetReached
-                    ? "目標到達"
-                    : "";
-              return (
-                <tr
-                  key={h.code}
-                  style={
-                    alert
-                      ? {
-                          fontWeight: "bold",
-                          background: d?.targetReached && !d.nearStop ? "#e6f4ea" : "#fde8e8",
-                        }
-                      : undefined
-                  }
-                >
-                  <td>
-                    <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{stockLabel(h.name, h.code)}</Link>
-                  </td>
-                  <td>{h.close === null ? "-" : `${h.close}円`}</td>
-                  <td>{h.stop === null ? "-" : `${Math.round(h.stop)}円`}</td>
-                  <td>{pct(d?.stopDistance)}</td>
-                  <td>{pct(d?.targetDistance)}</td>
-                  <td>{state}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ whiteSpace: "nowrap" }}>
+            <thead>
+              <tr>
+                <th>銘柄</th>
+                <th>購入株価</th>
+                <th>株数</th>
+                <th>現在値</th>
+                <th>損益</th>
+                <th>損切りライン</th>
+                <th>損切りまで</th>
+                <th>目標まで</th>
+                <th>状態</th>
+              </tr>
+            </thead>
+            <tbody>
+              {home.holdings.map((h) => {
+                const d = h.distance;
+                const alert = d !== null && (d.nearStop || d.stopBroken || d.targetReached);
+                const state = d?.stopBroken
+                  ? "損切り割れ"
+                  : d?.nearStop
+                    ? "損切り接近"
+                    : d?.targetReached
+                      ? "目標到達"
+                      : "";
+                return (
+                  <tr
+                    key={h.code}
+                    style={
+                      alert
+                        ? {
+                            fontWeight: "bold",
+                            background: d?.targetReached && !d.nearStop ? "#e6f4ea" : "#fde8e8",
+                          }
+                        : undefined
+                    }
+                  >
+                    <td>
+                      <Link href={`/stocks/${encodeURIComponent(h.code)}`}>{stockLabel(h.name, h.code)}</Link>
+                    </td>
+                    <td>{formatPrice(h.entry)}</td>
+                    <td>{formatQty(h.profit.qty)}</td>
+                    <td>{formatPrice(h.close)}</td>
+                    <td>{formatProfit(h.profit.profitYen, h.profit.profitRate)}</td>
+                    <td>{h.stop === null ? "-" : `${Math.round(h.stop)}円`}</td>
+                    <td>{pct(d?.stopDistance)}</td>
+                    <td>{pct(d?.targetDistance)}</td>
+                    <td>{state}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p>現在値は最新の終値です。損益に手数料と税金は含みません。</p>
+        </div>
       )}
 
       <h2>今日の候補</h2>
