@@ -2,46 +2,102 @@ package jp.smallcap.review.candidates
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import jp.smallcap.review.Config
 import jp.smallcap.review.holdings.NO_VALUE
+import jp.smallcap.review.holdings.stockLabel
+import jp.smallcap.review.ui.AppColors
+import jp.smallcap.review.ui.Note
 
+/** 候補の一覧。戦略を選ぶと、その戦略の候補に変わる */
 @Composable
 fun CandidatesScreen(viewModel: CandidatesViewModel, onOpen: (String) -> Unit) {
     val state by viewModel.state.collectAsState()
-    val result = state.result
-    Column(Modifier.fillMaxSize()) {
-        Row {
-            Strategy.entries.forEach { s ->
-                TextButton(onClick = { viewModel.load(s) }) {
-                    Text(s.label, fontWeight = if (s == state.strategy) FontWeight.Bold else FontWeight.Normal)
+    CandidatesList(state, viewModel::load, onOpen)
+}
+
+@Composable
+fun CandidatesList(state: CandidatesState, onSelect: (Strategy) -> Unit, onOpen: (String) -> Unit) {
+    val rows = state.result?.rows.orEmpty()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 20.dp)) {
+        item {
+            Text("候補", style = MaterialTheme.typography.headlineMedium)
+            StrategyTabs(state.strategy, onSelect)
+            state.error?.let { Text(it, color = AppColors.loss) }
+            if (state.loading) Text("読み込み中…")
+            if (state.result != null) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(if (rows.isEmpty()) CANDIDATES_EMPTY else "候補 ${rows.size} 件", style = MaterialTheme.typography.titleLarge)
+                    state.result.runDate?.let { Note("$it の選定") }
                 }
             }
         }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-        if (state.loading) Text("読み込み中…", modifier = Modifier.padding(16.dp))
-        if (result != null) {
-            Text("最新の実行日: ${result.runDate ?: "未実行"}", modifier = Modifier.padding(horizontal = 16.dp))
-            if (result.rows.isEmpty()) Text(CANDIDATES_EMPTY, modifier = Modifier.padding(16.dp))
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(result.rows.size, key = { "${result.rows[it].code}-$it" }) { i ->
-                    val r = result.rows[i]
-                    Column(Modifier.fillMaxWidth().clickable { onOpen(r.code) }.padding(16.dp)) {
-                        Text("${formatRank(r.rank)}位 ${r.code} ${r.name ?: NO_VALUE}", fontWeight = FontWeight.Bold)
-                        Text("スコア ${formatScore(r.score)}")
-                    }
-                    HorizontalDivider()
+        items(rows.size, key = { "${rows[it].code}-$it" }) { i ->
+            CandidateItem(rows[i]) { onOpen(rows[i].code) }
+            HorizontalDivider(color = AppColors.line)
+        }
+    }
+}
+
+/** 戦略の切り替え。選んでいるものだけ白くする */
+@Composable
+private fun StrategyTabs(selected: Strategy, onSelect: (Strategy) -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(Modifier.padding(vertical = 14.dp).fillMaxWidth().clip(shape).background(AppColors.tint).padding(4.dp)) {
+        Strategy.entries.forEach { s ->
+            val on = s == selected
+            Text(
+                s.label,
+                Modifier.weight(1f).clip(shape).background(if (on) Color.White else Color.Transparent)
+                    .selectable(on, role = Role.Tab) { onSelect(s) }.padding(vertical = 12.dp),
+                color = if (on) AppColors.accent else AppColors.sub,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** 候補の 1 社。スコアは 100 点までの棒でも見せる */
+@Composable
+private fun CandidateItem(r: CandidateRow, onOpen: () -> Unit) {
+    val reasons = splitReasons(r.reasons)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 14.dp)) {
+        Text(formatRank(r.rank), Modifier.width(28.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stockLabel(r.name, r.code), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                val score = ((r.score ?: 0.0) / 100).coerceIn(0.0, 1.0).toFloat()
+                Box(Modifier.width(96.dp).height(6.dp).clip(CircleShape).background(AppColors.line)) {
+                    Box(Modifier.fillMaxWidth(score).fillMaxHeight().clip(CircleShape).background(AppColors.accent))
                 }
+                Text(formatScore(r.score), Modifier.width(48.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
+            }
+            Note(r.code)
+            if (reasons.plus.isNotEmpty()) Text(reasons.plus, style = MaterialTheme.typography.bodySmall)
+            if (reasons.minus.isNotEmpty()) Note(reasons.minus, color = AppColors.loss)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Note("時価総額 ${formatYenJa(r.marketCap)}、売買代金 ${formatYenJa(r.avgTurnover20d)}")
+                if (r.temperature == "過熱") Note("過熱", Modifier.padding(start = 8.dp).background(AppColors.cautionTint).padding(horizontal = 6.dp), AppColors.caution)
             }
         }
     }

@@ -269,7 +269,7 @@ fun App(
                     }
                     HomeScreen(holdings, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
                 }
-                Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel, BuildConfig.WEB_URL) { hypothesisId = it }
+                Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel) { openTask(TaskTarget.Holding(it)) }
                 Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel) { candidateCode = it }
             }
         }

@@ -35,10 +35,10 @@ import jp.smallcap.review.signedYen
 fun Note(text: String, modifier: Modifier = Modifier, color: Color = AppColors.sub) =
     Text(text, modifier, color = color, style = MaterialTheme.typography.bodySmall)
 
-/** 損益の額と率。利益は緑、損失は赤。計算できなければ何も出さない */
+/** 損益の額と率。利益は緑、損失は赤。計算できないときと、まだ買っていないときは出さない */
 @Composable
 fun ProfitText(row: PlanRow, style: TextStyle, modifier: Modifier = Modifier) {
-    val yen = row.profit.yen ?: return
+    val yen = row.profit.yen?.takeIf { row.holding } ?: return
     val color = if (yen < 0) AppColors.loss else AppColors.gain
     Column(modifier, horizontalAlignment = Alignment.End) {
         Text(signedYen(yen).replace(" ", ""), color = color, style = style)
@@ -101,7 +101,7 @@ fun PriceRuler(row: PlanRow, modifier: Modifier = Modifier, big: Boolean = false
         Box(Modifier.fillMaxWidth()) {
             Note("損切り ${formatPrice(Math.round(stop).toDouble())}", Modifier.align(at(0f)))
             // 購入株価の文字は印の下に置く。左右の文字と重ならない範囲に収める
-            Note("購入 ${formatPrice(entry)}", Modifier.align(at(pos.entry.coerceIn(0.4f, if (row.target == null) 0.45f else 0.6f))))
+            Note("${if (row.holding) "購入" else "購入予定"} ${formatPrice(entry)}", Modifier.align(at(pos.entry.coerceIn(0.4f, if (row.target == null) 0.45f else 0.6f))))
             Note(row.target?.let { "目標 ${formatPrice(it)}" } ?: "目標は未定", Modifier.align(at(1f)))
         }
     }
