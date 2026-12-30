@@ -44,7 +44,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import jp.smallcap.review.candidates.CandidateDetailScreen
 import jp.smallcap.review.candidates.CandidatesScreen
 import jp.smallcap.review.candidates.CandidatesViewModel
 import jp.smallcap.review.candidates.SupabaseCandidatesApi
@@ -66,6 +65,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.jan.supabase.auth.auth
+import jp.smallcap.review.stocks.StockActions
+import jp.smallcap.review.stocks.StockScreen
 import jp.smallcap.review.ui.AppColors
 import jp.smallcap.review.ui.AppIcons
 import jp.smallcap.review.ui.AppTheme
@@ -197,9 +198,9 @@ fun App(
     val candidatesViewModel = remember {
         CandidatesViewModel(SupabaseCandidatesApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
     }
+    val rest = remember { SupabaseRest(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken) }
     // 今日分析する会社。読めなくても、ほかの画面は止めない
     val targets by produceState(emptyList<TargetCompany>()) {
-        val rest = SupabaseRest(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken)
         val today = LocalDate.now(ZoneId.of("Asia/Tokyo"))
         value = withContext(Dispatchers.IO) { runCatching { loadTargets(rest, today) }.getOrDefault(emptyList()) }
     }
@@ -207,23 +208,23 @@ fun App(
     // アプリ内で開いている仮説の id（null なら一覧）。戻ると元のタブの一覧に戻る
     var hypothesisId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = hypothesisId != null) { hypothesisId = null }
-    // アプリ内で開いている候補の銘柄コード（null なら一覧）
-    var candidateCode by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = candidateCode != null && hypothesisId == null) { candidateCode = null }
+    // アプリ内で開いている銘柄のコード（null なら一覧）。銘柄から仮説を開いたときは、戻ると銘柄に戻る
+    var stockCode by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = stockCode != null && hypothesisId == null) { stockCode = null }
     val context = LocalContext.current
 
     fun openWeb(path: String) {
         Config.webUrl(BuildConfig.WEB_URL, path)?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
     }
 
-    /** 仮説があればアプリの中で、無ければ Web の銘柄の画面を開く */
+    /** 仮説があれば仮説を、無ければ銘柄を開く */
     fun openTask(target: TaskTarget) {
         when (target) {
             TaskTarget.Candidates -> selected = Tab.CANDIDATES
             TaskTarget.Notifications -> selected = Tab.NOTIFICATIONS
             is TaskTarget.Holding -> {
                 hypothesisId = target.row.hypothesisId
-                if (target.row.hypothesisId == null) openWeb("/stocks/${target.row.code}")
+                if (target.row.hypothesisId == null) stockCode = target.row.code
             }
         }
     }
@@ -239,7 +240,7 @@ fun App(
                         onClick = {
                             selected = tab
                             hypothesisId = null
-                            candidateCode = null
+                            stockCode = null
                         },
                         icon = { Icon(tab.icon, contentDescription = null) },
                         label = { Text(tab.title) },
@@ -256,12 +257,12 @@ fun App(
             }
             return@Scaffold
         }
-        val openCode = candidateCode
+        val openCode = stockCode
         if (openCode != null) {
-            val candidatesState by candidatesViewModel.state.collectAsState()
-            val row = candidatesState.result?.rows?.firstOrNull { it.code == openCode }
+            val holdings by holdingsViewModel.state.collectAsState()
+            val plan = holdings.data?.let { it.holding + it.watching }?.firstOrNull { it.code == openCode }
             Column(Modifier.fillMaxSize().padding(padding)) {
-                CandidateDetailScreen(row, BuildConfig.WEB_URL, { candidateCode = null }, candidatesState.strategy)
+                StockScreen(rest, openCode, plan, StockActions({ stockCode = null }, { hypothesisId = it }, ::openWeb))
             }
             return@Scaffold
         }
@@ -269,7 +270,7 @@ fun App(
             when (selected) {
                 Tab.NOTIFICATIONS -> {
                     if (banner != null) Text(banner, color = MaterialTheme.colorScheme.error)
-                    NotificationsScreen(repository, BuildConfig.WEB_URL) { hypothesisId = it }
+                    NotificationsScreen(repository, { stockCode = it }) { hypothesisId = it }
                 }
                 Tab.HOME -> {
                     val holdings by holdingsViewModel.state.collectAsState()
@@ -282,7 +283,7 @@ fun App(
                     HomeScreen(holdings, targets, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
                 }
                 Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel) { openTask(TaskTarget.Holding(it)) }
-                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel, targets, { openWeb("/stocks/$it#analysis") }) { candidateCode = it }
+                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel, targets) { stockCode = it }
             }
         }
     }

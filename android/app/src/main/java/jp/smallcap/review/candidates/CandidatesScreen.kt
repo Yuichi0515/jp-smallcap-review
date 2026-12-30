@@ -1,28 +1,22 @@
 package jp.smallcap.review.candidates
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import jp.smallcap.review.Config
 import jp.smallcap.review.holdings.NO_VALUE
 import jp.smallcap.review.holdings.stockLabel
 import jp.smallcap.review.ui.AppColors
@@ -31,9 +25,9 @@ import jp.smallcap.review.ui.Note
 
 /** 候補の一覧。戦略を選ぶと、その戦略の候補に変わる */
 @Composable
-fun CandidatesScreen(viewModel: CandidatesViewModel, targets: List<TargetCompany>, onAnalyze: (String) -> Unit, onOpen: (String) -> Unit) {
+fun CandidatesScreen(viewModel: CandidatesViewModel, targets: List<TargetCompany>, onOpen: (String) -> Unit) {
     val state by viewModel.state.collectAsState()
-    CandidatesList(state, targets, viewModel::load, onAnalyze, onOpen)
+    CandidatesList(state, targets, viewModel::load, onOpen)
 }
 
 @Composable
@@ -41,14 +35,13 @@ fun CandidatesList(
     state: CandidatesState,
     targets: List<TargetCompany>,
     onSelect: (Strategy) -> Unit,
-    onAnalyze: (String) -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val rows = state.result?.rows.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 20.dp)) {
         item {
             Text("候補", style = MaterialTheme.typography.headlineMedium)
-            if (targets.isNotEmpty()) TargetBox(targets, onAnalyze)
+            if (targets.isNotEmpty()) TargetBox(targets, onOpen)
             StrategyTabs(state.strategy, onSelect)
             state.error?.let { Text(it, color = AppColors.loss) }
             if (state.loading) Text("読み込み中…")
@@ -66,7 +59,7 @@ fun CandidatesList(
     }
 }
 
-/** 今日分析する会社。押すと onAnalyze に銘柄コードを渡す */
+/** 今日分析する会社。押すと銘柄の画面を開く */
 @Composable
 private fun TargetBox(targets: List<TargetCompany>, onOpen: (String) -> Unit) {
     Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppColors.tint).padding(16.dp, 12.dp)) {
@@ -123,35 +116,6 @@ private fun CandidateItem(r: CandidateRow, onOpen: () -> Unit) {
                 Note("時価総額 ${formatYenJa(r.marketCap)}、売買代金 ${formatYenJa(r.avgTurnover20d)}")
                 if (r.temperature == "過熱") Note("過熱", Modifier.padding(start = 8.dp).background(AppColors.cautionTint).padding(horizontal = 6.dp), AppColors.caution)
             }
-        }
-    }
-}
-
-/** 候補の詳細（閲覧のみ）。端末の戻る操作は MainActivity の BackHandler で onBack と同じ動きにする */
-@Composable
-fun CandidateDetailScreen(row: CandidateRow?, webUrl: String, onBack: () -> Unit, strategy: Strategy = Strategy.KIYOHARA) {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row {
-            TextButton(onClick = onBack) { Text("戻る") }
-            if (row != null) {
-                TextButton(
-                    onClick = {
-                        Config.webUrl(webUrl, "/stocks/${Uri.encode(row.code)}")?.let {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
-                        }
-                    },
-                ) { Text("Web で開く") }
-            }
-        }
-        Text("候補", style = MaterialTheme.typography.titleLarge)
-        if (row == null) {
-            Text(CANDIDATES_LOAD_ERROR, color = MaterialTheme.colorScheme.error)
-            return@Column
-        }
-        detailLines(row, strategy).forEach { (label, value) ->
-            Text(label, fontWeight = FontWeight.Bold)
-            Text(value)
         }
     }
 }

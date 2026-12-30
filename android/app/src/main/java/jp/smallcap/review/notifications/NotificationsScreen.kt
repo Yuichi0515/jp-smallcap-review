@@ -1,7 +1,5 @@
 package jp.smallcap.review.notifications
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,10 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import jp.smallcap.review.Config
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,7 +34,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun NotificationsScreen(
     repository: NotificationsRepository,
-    webUrl: String,
+    onOpenStock: (String) -> Unit = {},
     onOpenHypothesis: (String) -> Unit = {},
 ) {
     var items by remember { mutableStateOf<List<NotificationItem>>(emptyList()) }
@@ -47,7 +43,6 @@ fun NotificationsScreen(
     var loaded by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(NotificationFilter.ALL) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     suspend fun reload() {
         refreshing = true
@@ -123,10 +118,7 @@ fun NotificationsScreen(
                                     onOpenHypothesis(hid)
                                     return@clickable
                                 }
-                                val url = n.code?.let { Config.webUrl(webUrl, "/stocks/$it") }
-                                if (url != null) {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                }
+                                n.code?.let(onOpenStock)
                             }
                             .padding(16.dp),
                     ) {
