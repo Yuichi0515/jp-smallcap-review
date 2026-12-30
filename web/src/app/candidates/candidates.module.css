@@ -1,0 +1,47 @@
+.today { margin: 16px 0 28px; padding: 20px 24px; border-radius: 12px; background: var(--tint); }
+.today h2 { margin: 0 0 8px; }
+.today ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 40px; margin: 0; padding: 0; list-style: none; }
+.today li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; }
+.today li a { flex: none; padding: 9px 16px; border-radius: 8px; background: #fff; font-weight: 700; text-decoration: none; }
+.today li:first-child a { background: var(--accent); color: #fff; }
+.today strong { font-size: 17px; }
+.today small { display: block; color: var(--sub); }
+.today summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); cursor: pointer; }
+
+.heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; color: var(--sub); }
+.heading h2 { margin: 0; color: var(--ink); }
+.heading > :last-child { margin-left: auto; font-size: 14px; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--tint); }
+.tabs a { display: flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 7px; color: var(--sub); text-decoration: none; }
+.tabs a[aria-current] { background: #fff; color: var(--accent); font-weight: 700; }
+
+.table { width: 100%; }
+.table td { padding-block: 14px; }
+.table small { display: block; color: var(--sub); }
+.table td[data-label], .next, .name { white-space: nowrap; }
+.name { color: var(--ink); font-size: 17px; font-weight: 700; }
+.next { font-weight: 700; }
+.rank, .table strong { font-size: 18px; font-weight: 700; }
+.bar { width: 96px; height: 6px; border-radius: 3px; background: var(--line); }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.reasons { min-width: 240px; font-size: 14px; }
+.minus { color: var(--loss); }
+.hot { padding: 1px 8px; border-radius: 4px; background: var(--caution-tint); color: var(--caution); font-size: 13px; font-weight: 700; }
+
+/* スマホでは、1 社を 1 つのまとまりにして縦に並べる */
+@media (max-width: 760px) {
+  .today { padding: 14px 16px 8px; }
+  .tabs { width: 100%; }
+  .tabs a { flex: 1; justify-content: center; padding: 0; }
+  .table, .table tbody { display: block; }
+  .table thead { display: none; }
+  .table tr { position: relative; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 14px 0 14px 32px; border-bottom: 1px solid var(--line); }
+  .table td { padding: 0; border: 0; }
+  .table .rank { position: absolute; left: 0; }
+  .table td:nth-child(2) { flex: 1; }
+  .table td:nth-child(3) { display: flex; align-items: center; gap: 10px; }
+  .bar { order: -1; }
+  .reasons, .table td:last-child { flex-basis: 100%; }
+  .table td[data-label] { font-size: 13px; }
+  .table td[data-label]::before { content: attr(data-label) " "; color: var(--sub); }
+}

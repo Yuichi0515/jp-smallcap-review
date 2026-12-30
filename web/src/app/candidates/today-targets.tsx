@@ -4,15 +4,14 @@ import { analysisHref, formatExcludeReasons, formatPick } from "@/lib/analysis/t
 import { toJstDate } from "@/lib/stocks/holders";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
+import styles from "./candidates.module.css";
 
 function CompanyLine({ c }: { c: TargetCompany }) {
   return (
-    <>
-      <Link href={analysisHref(c.code)}>
-        {stockLabel(c.name, c.code)}（{c.code}）
-      </Link>{" "}
-      {c.picks.map((p) => `${formatPick(p)}`).join("、")}
-    </>
+    <div>
+      <strong>{stockLabel(c.name, c.code)}</strong>（{c.code}）
+      <small>{c.picks.map((p) => `${formatPick(p)}`).join("、")}</small>
+    </div>
   );
 }
 
@@ -24,34 +23,36 @@ export async function TodayTargets() {
     result = await loadTargets(supabase, toJstDate(new Date().toISOString()));
   } catch {
     return (
-      <section>
-        <h2>今日の分析対象</h2>
-        <p>今日の分析対象を読み込めませんでした</p>
+      <section className={styles.today}>
+        <h2>今日分析する会社</h2>
+        <p>今日分析する会社を読み込めませんでした</p>
       </section>
     );
   }
 
   return (
-    <section>
-      <h2>今日の分析対象</h2>
+    <section className={styles.today}>
+      <h2>今日分析する会社{result.targets.length > 0 ? ` ${result.targets.length} 社` : ""}</h2>
       {result.targets.length === 0 ? (
-        <p>今日の分析対象はありません</p>
+        <p>今日は、分析する会社はありません</p>
       ) : (
         <ul>
           {result.targets.map((c) => (
             <li key={c.code}>
               <CompanyLine c={c} />
+              <Link href={analysisHref(c.code)}>分析する</Link>
             </li>
           ))}
         </ul>
       )}
       {result.excluded.length > 0 ? (
         <details>
-          <summary>外した会社（{result.excluded.length} 社）</summary>
+          <summary>外した会社 {result.excluded.length} 社と理由</summary>
           <ul>
             {result.excluded.map((c) => (
               <li key={c.code}>
-                <CompanyLine c={c} />（外した理由: {formatExcludeReasons(c.reasons)}）
+                <CompanyLine c={c} />
+                {formatExcludeReasons(c.reasons)}
               </li>
             ))}
           </ul>

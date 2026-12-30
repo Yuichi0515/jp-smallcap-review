@@ -64,6 +64,29 @@ function signedPoints(points: number): string {
   return points < 0 && t !== "0" ? `−${t}点` : `${t}点`;
 }
 
+/** 清原流と遠藤流だけが使う指標の名前 */
+const OTHER_METRIC: Record<string, string> = { pbr: "PBR", psr: "PSR", dividend_yield: "配当利回り" };
+
+/** 候補の画面に出す選定理由を、選んだ理由と減点に分ける。どの戦略の形でもよい。 */
+export function splitReasons(reasons: unknown): { plus: string; minus: string } {
+  const plus: string[] = [];
+  const minus: string[] = [];
+  for (const r of Array.isArray(reasons) ? reasons : []) {
+    if (typeof r !== "object" || r === null) continue;
+    const { kind, metric, points, result } = r as Record<string, unknown>;
+    if (typeof metric !== "string") continue;
+    const text = (label: string) => (typeof points === "number" ? `${label} ${signedPoints(points)}` : label);
+    if (kind === "future") {
+      if (result === "当てはまる") plus.push(MERGED_FUTURE[metric] ?? metric);
+    } else if (kind === "penalty") {
+      minus.push(text(MERGED_PENALTY[metric] ?? metric));
+    } else {
+      plus.push(text(MERGED_METRIC[metric] ?? OTHER_METRIC[metric] ?? metric));
+    }
+  }
+  return { plus: plus.join("、"), minus: minus.join("、") };
+}
+
 /**
  * 合流戦略の選定理由を日本語 1 行にする。
  * 例: 「現金を除いた PER 27.5点、将来性 21点、売上成長が下限未満 −10点／将来性: 上場 5 年以内、創業社長」。
