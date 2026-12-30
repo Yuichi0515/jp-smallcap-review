@@ -44,6 +44,10 @@ describe("loadHypotheses", () => {
           status: "open",
           created_at: "2026-12-10T03:00:00+00:00",
           stocks: { name: "A社" },
+          hypothesis_checks: [
+            { disclosed_date: "2026-08-10", verdict: "on_track", reasons: [] },
+            { disclosed_date: "2026-11-10", verdict: "warning", reasons: ["営業減益 -5.0%", 1] },
+          ],
         },
         {
           id: "h2",
@@ -75,6 +79,7 @@ describe("loadHypotheses", () => {
         excerpt: "割安で成長している",
         status: "open",
         createdDate: "2026-12-10",
+        check: { verdict: "warning", reasons: ["営業減益 -5.0%"] },
       },
       {
         id: "h2",
@@ -83,6 +88,7 @@ describe("loadHypotheses", () => {
         excerpt: "x",
         status: "confirmed",
         createdDate: "2026-12-01",
+        check: null,
       },
     ]);
   });
@@ -102,6 +108,7 @@ describe("groupByStatus", () => {
       excerpt: "",
       status,
       createdDate: "2026-01-01",
+      check: null,
     });
     const g = groupByStatus([mk("a", "open"), mk("b", "closed"), mk("c", "open")]);
     expect(g.open.map((r) => r.id)).toEqual(["a", "c"]);

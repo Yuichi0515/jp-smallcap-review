@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Verdict } from "./checks";
 
 export const HYPOTHESIS_STATUSES = ["open", "confirmed", "rejected", "closed"] as const;
 export type HypothesisStatus = (typeof HYPOTHESIS_STATUSES)[number];
@@ -19,6 +20,8 @@ export type HypothesisRow = {
   excerpt: string;
   status: HypothesisStatus;
   createdDate: string;
+  /** いちばん新しい決算の検証。まだ無ければ null */
+  check: { verdict: Verdict; reasons: string[] } | null;
 };
 
 type RawHypothesis = {
@@ -28,7 +31,17 @@ type RawHypothesis = {
   status: string;
   created_at: string;
   stocks: { name: string } | { name: string }[] | null;
+  hypothesis_checks?: { disclosed_date: string; verdict: string; reasons: unknown }[] | null;
 };
+
+function latestCheck(rows: RawHypothesis["hypothesis_checks"]): HypothesisRow["check"] {
+  const c = [...(rows ?? [])].sort((a, b) => b.disclosed_date.localeCompare(a.disclosed_date))[0];
+  if (c?.verdict !== "on_track" && c?.verdict !== "warning") return null;
+  return {
+    verdict: c.verdict,
+    reasons: Array.isArray(c.reasons) ? c.reasons.filter((r) => typeof r === "string") : [],
+  };
+}
 
 /** 本文の先頭だけを出す。改行は空白にし、長ければ省略記号をつける。 */
 export function excerpt(body: string, max = EXCERPT_LENGTH): string {
@@ -53,7 +66,7 @@ export function groupByStatus(rows: HypothesisRow[]): Record<HypothesisStatus, H
 export async function loadHypotheses(supabase: SupabaseClient): Promise<HypothesisRow[]> {
   const res = await supabase
     .from("hypotheses")
-    .select("id, code, body, status, created_at, stocks(name)")
+    .select("id, code, body, status, created_at, stocks(name), hypothesis_checks(disclosed_date, verdict, reasons)")
     .order("created_at", { ascending: false });
   if (res.error) throw new Error(`仮説を読めませんでした: ${res.error.message}`);
   const raw = (res.data ?? []) as unknown as RawHypothesis[];
@@ -68,6 +81,7 @@ export async function loadHypotheses(supabase: SupabaseClient): Promise<Hypothes
         excerpt: excerpt(h.body),
         status: h.status as HypothesisStatus,
         createdDate: h.created_at.slice(0, 10),
+        check: latestCheck(h.hypothesis_checks),
       };
     });
 }
