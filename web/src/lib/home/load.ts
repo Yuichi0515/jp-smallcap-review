@@ -123,6 +123,33 @@ export async function loadHolding(supabase: SupabaseClient, code: string): Promi
   return (await loadHoldingPart(supabase)).rows.find((r) => r.code === code) ?? null;
 }
 
+/** 仮説にひも付く、いちばん新しい計画（保有中があればそれを優先）を読む。無ければ null。 */
+export async function loadHypothesisPlan(
+  supabase: SupabaseClient,
+  hypothesisId: string,
+): Promise<{ row: HoldingRow; holding: boolean } | null> {
+  const res = await supabase
+    .from("plans")
+    .select("code, entry_price, stop_loss_pct, target_price, budget_jpy, status")
+    .eq("hypothesis_id", hypothesisId)
+    .in("status", ["holding", "planned"])
+    .order("created_at", { ascending: false });
+  if (res.error) throw new Error(`計画を読めませんでした: ${res.error.message}`);
+  const plans = (res.data ?? []) as unknown as (RawPlan & { budget_jpy: unknown; status: string })[];
+  const plan = plans.find((p) => p.status === "holding") ?? plans[0];
+  if (!plan) return null;
+  const prices = await supabase
+    .from("daily_prices")
+    .select("code, close")
+    .eq("code", plan.code)
+    .order("trade_date", { ascending: false })
+    .limit(HISTORY_DAYS);
+  if (prices.error) throw new Error(`株価を読めませんでした: ${prices.error.message}`);
+  const amounts = [{ code: plan.code, amount: num(plan.budget_jpy) ?? 0 }];
+  const [row] = buildHoldingRows(amounts, [plan], (prices.data ?? []) as unknown as RawPrice[]);
+  return { row, holding: plan.status === "holding" };
+}
+
 /** 最新の実行日と、その日の候補数を読む。 */
 async function loadCandidatePart(supabase: SupabaseClient) {
   const latest = await supabase
