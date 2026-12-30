@@ -1,0 +1,28 @@
+.header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 28px; margin: 16px 0 24px; color: var(--sub); }
+.header h1 { margin: 0; color: var(--ink); font-size: 32px; }
+.header > :first-child { flex: 1 1 180px; }
+.price { text-align: right; }
+.price strong { display: block; color: var(--ink); font-size: 28px; line-height: 1.25; }
+.button { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border: 1px solid #cbb8db; border-radius: 8px; background: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+
+.analysis { margin: 0 0 28px; padding: 20px 24px; border-radius: 12px; background: var(--tint); scroll-margin-top: 72px; }
+.analysis h2, .analysis h3 { margin: 0 0 8px; }
+.analysis ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px 36px; margin: 0; padding: 0; list-style: none; }
+.analysis li { min-width: 0; }
+.analysis li p { margin: 0 0 10px; }
+.analysis summary, .again { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); cursor: pointer; }
+.analysis pre { max-height: 320px; overflow: auto; }
+.analysis textarea { display: block; width: 100%; }
+.copy { margin-top: 10px; }
+.copy button { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+.holding { padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.holding > :first-child { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; color: var(--sub); }
+.holding p { margin: 0 0 4px; white-space: pre-wrap; }
+
+.chart { margin: 24px 0; }
+.chart p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 6px 0 0; color: var(--sub); font-size: 13px; }
+
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; }
+.numbers strong { display: block; font-size: 20px; line-height: 1.4; }
+.numbers small { color: var(--sub); }

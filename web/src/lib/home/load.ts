@@ -118,6 +118,11 @@ async function loadHoldingPart(supabase: SupabaseClient) {
   return { holdings, rows };
 }
 
+/** 1 銘柄の保有の様子を読む。持っていなければ null。 */
+export async function loadHolding(supabase: SupabaseClient, code: string): Promise<HoldingRow | null> {
+  return (await loadHoldingPart(supabase)).rows.find((r) => r.code === code) ?? null;
+}
+
 /** 最新の実行日と、その日の候補数を読む。 */
 async function loadCandidatePart(supabase: SupabaseClient) {
   const latest = await supabase

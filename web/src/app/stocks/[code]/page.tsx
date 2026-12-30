@@ -9,17 +9,21 @@ import {
 } from "@/lib/analysis/copy";
 import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
+import { formatPrice } from "@/lib/home/format";
+import { loadHolding } from "@/lib/home/load";
 import { loadHoldings } from "@/lib/plan/store";
-import { computeChartGeometry } from "@/lib/stocks/chart";
 import { loadEdinetMetrics } from "@/lib/stocks/edinet";
 import { loadLargeHoldings, loadShareholders, toJstDate } from "@/lib/stocks/holders";
 import { HORIZON_LABELS, loadStockDetail } from "@/lib/stocks/load";
+import { stockLabel } from "@/lib/stocks/label";
 import { loadTobDocs } from "@/lib/stocks/tob";
 import { createClient } from "@/lib/supabase/server";
-import { AnalysisReports } from "./reports";
-
-const W = 600;
-const H = 200;
+import { PriceChart } from "../../price-figure";
+import { AnalysisInput } from "./analysis-input";
+import { HoldingSummary } from "./holding-summary";
+import { KeyNumbers } from "./key-numbers";
+import { PastReports } from "./reports";
+import styles from "./stock.module.css";
 
 function fmt(v: number | null): string {
   return v === null ? "-" : v.toFixed(2);
@@ -49,6 +53,7 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
     templates,
     ownHoldings,
     promptHypotheses,
+    holding,
   ] = await Promise.all([
     loadReports(supabase, d.code),
     loadHypothesisOptions(supabase, d.code),
@@ -60,6 +65,7 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
     loadActiveTemplates(supabase),
     soft(loadHoldings(supabase)),
     soft(loadPromptHypotheses(supabase, d.code)),
+    soft(loadHolding(supabase, d.code)),
   ]);
   const prompts =
     companyPicks && ownHoldings && promptHypotheses
@@ -83,17 +89,60 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         })
       : null;
   const m = d.metrics;
-  const chart = computeChartGeometry(d.prices, W, H);
+  const last = d.prices.at(-1);
+  const closes = d.prices.map((p) => p.close);
+  const input = (
+    <AnalysisInput
+      code={d.code}
+      hypotheses={hypotheses}
+      prompts={prompts}
+      initialFramework={initialFramework(companyPicks?.picks ?? [])}
+    />
+  );
 
   return (
     <main>
-      <h1>
-        {d.name}（{d.code}）
-      </h1>
-      <p>市場: {d.market ?? "-"}</p>
-      <p>
-        <Link href={`/hypotheses/new?code=${encodeURIComponent(d.code)}`}>仮説を立てる</Link>
-      </p>
+      <header className={styles.header}>
+        <div>
+          <span>
+            {d.code}、{d.market ?? "市場は不明"}
+          </span>
+          <h1>{stockLabel(d.name, d.code)}</h1>
+        </div>
+        <div className={styles.price}>
+          <strong>{formatPrice(last?.close ?? null)}</strong>
+          <span>{last ? `${last.date} の終値` : "株価がありません"}</span>
+        </div>
+        <Link className={styles.button} href={`/hypotheses/new?code=${encodeURIComponent(d.code)}`}>
+          仮説を立てる
+        </Link>
+      </header>
+
+      {/* 持っていない会社は、次の作業（分析）を先に出す。持っている会社は、今の様子を先に出す */}
+      {holding ? <HoldingSummary h={holding} /> : input}
+
+      <section className={styles.chart}>
+        <PriceChart closes={closes} entry={holding?.entry ?? null} height={200} />
+        {closes.length > 1 ? (
+          <p>
+            <span>
+              直近 {closes.length} 営業日の終値{holding?.entry ? "、点線は購入株価" : ""}
+            </span>
+            <span>
+              最安 {formatPrice(Math.min(...closes))}、最高 {formatPrice(Math.max(...closes))}
+            </span>
+          </p>
+        ) : null}
+      </section>
+
+      <KeyNumbers m={m} edinet={edinet} />
+      <PastReports reports={reports} />
+      {holding ? (
+        <details>
+          <summary className={styles.again}>もう一度分析する</summary>
+          {input}
+        </details>
+      ) : null}
 
       <h2>指標{m ? `（${m.metricDate}）` : ""}</h2>
       {!m ? (
@@ -269,26 +318,6 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
         </table>
       )}
 
-      <h2>株価の推移（直近 {d.prices.length} 営業日の終値）</h2>
-      {chart ? (
-        <>
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            width={W}
-            height={H}
-            role="img"
-            aria-label="終値の折れ線グラフ"
-          >
-            <polyline points={chart.points} fill="none" stroke="currentColor" strokeWidth={1.5} />
-          </svg>
-          <p>
-            最安 {chart.min.toLocaleString()} 円 / 最高 {chart.max.toLocaleString()} 円
-          </p>
-        </>
-      ) : (
-        <p>株価がありません</p>
-      )}
-
       <h2>短期見通し</h2>
       <h3>答え合わせ前</h3>
       {d.pending.length === 0 ? (
@@ -338,14 +367,6 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
           </tbody>
         </table>
       )}
-
-      <AnalysisReports
-        code={d.code}
-        reports={reports}
-        hypotheses={hypotheses}
-        prompts={prompts}
-        initialFramework={initialFramework(companyPicks?.picks ?? [])}
-      />
     </main>
   );
 }
