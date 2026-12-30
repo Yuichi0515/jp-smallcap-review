@@ -34,7 +34,8 @@ class HoldingsViewModel(private val api: HoldingsApi) : ViewModel() {
     }
 
     fun load() {
-        _state.value = HoldingsState(loading = true)
+        // 読み直すあいだも、前の内容を出しておく
+        _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             _state.value =
                 try {
