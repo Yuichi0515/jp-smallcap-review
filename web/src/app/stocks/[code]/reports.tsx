@@ -1,40 +1,18 @@
-import { FRAMEWORK_LABELS, type Framework, VERDICT_LABELS } from "@/lib/analysis/validate";
-import type { HypothesisOption, ReportRow } from "@/lib/analysis/store";
+import { FRAMEWORK_LABELS, VERDICT_LABELS } from "@/lib/analysis/validate";
+import type { ReportRow } from "@/lib/analysis/store";
 import Link from "next/link";
-import { AnalysisInput } from "./analysis-input";
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
 }
 
-/** 銘柄詳細の「AI 分析レポート」の節。貼り戻しのフォームと、過去のレポート。 */
-export function AnalysisReports({
-  code,
-  reports,
-  hypotheses,
-  prompts,
-  initialFramework,
-}: {
-  code: string;
-  reports: ReportRow[];
-  hypotheses: HypothesisOption[];
-  prompts: Record<Framework, string> | null;
-  initialFramework: Framework;
-}) {
+/** これまでに保存した分析。いちばん新しいものだけ開いておく。 */
+export function PastReports({ reports }: { reports: ReportRow[] }) {
   return (
-    <section id="analysis">
-      <h2>AI 分析レポート</h2>
-      <p>claude.ai で分析した結果を貼り付けて保存します。</p>
-      <AnalysisInput
-        code={code}
-        hypotheses={hypotheses}
-        prompts={prompts}
-        initialFramework={initialFramework}
-      />
-
-      <h3>過去のレポート（{reports.length} 件）</h3>
+    <section>
+      <h2>これまでの分析{reports.length > 0 ? ` ${reports.length} 件` : ""}</h2>
       {reports.length === 0 ? (
-        <p>まだありません</p>
+        <p>まだありません。分析を保存すると、ここに結論が出ます。</p>
       ) : (
         reports.map((r, i) => (
           <details key={r.id} open={i === 0}>

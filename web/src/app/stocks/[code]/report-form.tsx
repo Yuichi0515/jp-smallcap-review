@@ -2,8 +2,6 @@
 
 import { useActionState, useState } from "react";
 import {
-  FRAMEWORK_LABELS,
-  FRAMEWORKS,
   type Framework,
   guessVerdict,
   REPORT_MAX_LENGTH,
@@ -20,29 +18,26 @@ export function ReportForm({
   code,
   hypotheses,
   framework,
-  onFrameworkChange,
 }: {
   code: string;
   hypotheses: HypothesisOption[];
   framework: Framework;
-  onFrameworkChange: (f: Framework) => void;
 }) {
   const [state, action, pending] = useActionState(saveReportAction, initial);
   return (
     <form action={action}>
       <input type="hidden" name="code" value={code} />
+      <input type="hidden" name="framework" value={framework} />
       {/* 送信のたびに入力欄を作り直す。保存できたら空に、失敗したら入力を戻す */}
       <ReportFields
         key={state.seq}
         values={state.values}
         hypotheses={hypotheses}
-        framework={framework}
-        onFrameworkChange={onFrameworkChange}
       />
       {state.error ? <p role="alert">{state.error}</p> : null}
       {state.saved ? <p role="status">保存しました</p> : null}
       <button type="submit" disabled={pending}>
-        レポートを保存
+        保存する
       </button>
     </form>
   );
@@ -51,42 +46,20 @@ export function ReportForm({
 function ReportFields({
   values,
   hypotheses,
-  framework,
-  onFrameworkChange,
 }: {
   values: ReportValues | null;
   hypotheses: HypothesisOption[];
-  framework: Framework;
-  onFrameworkChange: (f: Framework) => void;
 }) {
   const [verdict, setVerdict] = useState(values?.verdict ?? "");
   const [touched, setTouched] = useState(Boolean(values?.verdict));
   return (
     <>
       <p>
-        視点:{" "}
-        {FRAMEWORKS.map((f) => (
-          <label key={f}>
-            <input
-              type="radio"
-              name="framework"
-              value={f}
-              checked={f === framework}
-              onChange={() => onFrameworkChange(f)}
-              required
-            />
-            {FRAMEWORK_LABELS[f]}{" "}
-          </label>
-        ))}
-      </p>
-      <p>
         <label>
-          レポート（claude.ai の回答をそのまま貼り付け）
-          <br />
+          Claude の答え（そのまま貼り付け）
           <textarea
             name="body"
-            rows={12}
-            cols={80}
+            rows={4}
             required
             maxLength={REPORT_MAX_LENGTH}
             defaultValue={values?.body ?? ""}

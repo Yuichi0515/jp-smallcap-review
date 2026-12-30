@@ -1,11 +1,23 @@
 import { rulerPositions, sparkline } from "@/lib/home/figure";
-import { formatPrice } from "@/lib/home/format";
+import { formatPrice, formatProfit } from "@/lib/home/format";
 import type { HoldingRow } from "@/lib/home/load";
 import styles from "./home.module.css";
 
-/** 直近の終値の折れ線。点線は購入株価。 */
-export function PriceChart({ holding: h, height }: { holding: HoldingRow; height: number }) {
-  const line = sparkline(h.history, h.entry);
+/** 損益の額と率。利益は緑、損失は赤。 */
+export function ProfitText({ h }: { h: HoldingRow }) {
+  const [yen, rate] = formatProfit(h.profit.profitYen, h.profit.profitRate).split("（");
+  const tone = (h.profit.profitYen ?? 0) < 0 ? styles.loss : styles.gain;
+  return (
+    <div className={`${styles.profit} ${tone}`}>
+      {yen}
+      <small>{rate?.replace("）", "")}</small>
+    </div>
+  );
+}
+
+/** 直近の終値（古い順）の折れ線。購入株価があれば点線で出す。 */
+export function PriceChart({ closes, entry, height }: { closes: number[]; entry: number | null; height: number }) {
+  const line = sparkline(closes, entry);
   if (!line) return <small>株価の記録がまだありません</small>;
   return (
     <svg
@@ -14,7 +26,7 @@ export function PriceChart({ holding: h, height }: { holding: HoldingRow; height
       height={height}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`直近 ${h.history.length} 営業日の終値`}
+      aria-label={`直近 ${closes.length} 営業日の終値`}
     >
       {line.entryY !== null ? <line className={styles.entryLine} x1="0" x2="100" y1={line.entryY} y2={line.entryY} /> : null}
       <polyline className={styles.closeLine} points={line.points} />

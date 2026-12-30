@@ -5,11 +5,11 @@ import { CopyButton } from "@/app/reviews/review-forms";
 import type { HypothesisOption } from "@/lib/analysis/store";
 import { FRAMEWORK_LABELS, FRAMEWORKS, type Framework } from "@/lib/analysis/validate";
 import { ReportForm } from "./report-form";
+import styles from "./stock.module.css";
 
 /**
- * 視点の選択と「分析用の文章をコピー」、貼り付け欄。
- * 視点は 1 か所で持ち、選ぶと貼り付け欄の視点も同じになる（貼り付け欄で後から変えられる）。
- * prompts が null のとき（文章を作れなかったとき）は、コピーの部分を出さない。
+ * Claude での分析を 3 つの手順で出す。視点は手順 1 で選び、保存する分析の視点にも使う。
+ * prompts が null のとき（文章を作れなかったとき）は、コピーのボタンの代わりに文を出す。
  */
 export function AnalysisInput({
   code,
@@ -24,40 +24,47 @@ export function AnalysisInput({
 }) {
   const [framework, setFramework] = useState<Framework>(initialFramework);
   return (
-    <>
-      {prompts ? (
-        <div>
-          <p>
-            <label>
-              視点{" "}
-              <select
-                aria-label="分析用の文章の視点"
-                value={framework}
-                onChange={(e) => setFramework(e.target.value as Framework)}
-              >
-                {FRAMEWORKS.map((f) => (
-                  <option key={f} value={f}>
-                    {FRAMEWORK_LABELS[f]}
-                  </option>
-                ))}
-              </select>
-            </label>{" "}
-            <CopyButton key={framework} text={prompts[framework]} />
-          </p>
-          <details>
-            <summary>コピーする文章を見る</summary>
-            <pre style={{ whiteSpace: "pre-wrap" }}>{prompts[framework]}</pre>
-          </details>
-        </div>
-      ) : (
-        <p>分析用の文章を作れませんでした。画面を読み込み直してください。</p>
-      )}
-      <ReportForm
-        code={code}
-        hypotheses={hypotheses}
-        framework={framework}
-        onFrameworkChange={setFramework}
-      />
-    </>
+    <section id="analysis" className={styles.analysis}>
+      <h2>Claude で分析する</h2>
+      <ol>
+        <li>
+          <h3>1. 文章をコピーする</h3>
+          <label>
+            視点{" "}
+            <select value={framework} onChange={(e) => setFramework(e.target.value as Framework)}>
+              {FRAMEWORKS.map((f) => (
+                <option key={f} value={f}>
+                  {FRAMEWORK_LABELS[f]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {prompts ? (
+            <>
+              <div className={styles.copy}>
+                <CopyButton key={framework} text={prompts[framework]} />
+              </div>
+              <details>
+                <summary>コピーする文章を見る</summary>
+                <pre style={{ whiteSpace: "pre-wrap" }}>{prompts[framework]}</pre>
+              </details>
+            </>
+          ) : (
+            <p>分析用の文章を作れませんでした。画面を読み込み直してください。</p>
+          )}
+        </li>
+        <li>
+          <h3>2. Claude に貼って答えをもらう</h3>
+          <p>コピーした文章を、新しい会話に貼り付けます。</p>
+          <a className={styles.button} href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">
+            Claude を開く
+          </a>
+        </li>
+        <li>
+          <h3>3. 答えを貼って保存する</h3>
+          <ReportForm code={code} hypotheses={hypotheses} framework={framework} />
+        </li>
+      </ol>
+    </section>
   );
 }

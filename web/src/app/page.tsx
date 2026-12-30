@@ -9,7 +9,7 @@ import { toJstDate } from "@/lib/stocks/holders";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 import styles from "./home.module.css";
-import { PriceChart, PriceRuler } from "./price-figure";
+import { PriceChart, PriceRuler, ProfitText } from "./price-figure";
 
 function NameAndStatus({ h }: { h: HoldingRow }) {
   return (
@@ -18,17 +18,6 @@ function NameAndStatus({ h }: { h: HoldingRow }) {
         {stockLabel(h.name, h.code)}
       </Link>
       <span className={styles.status}>{holdingStatus(h)}</span>
-    </div>
-  );
-}
-
-function ProfitText({ h }: { h: HoldingRow }) {
-  const [yen, rate] = formatProfit(h.profit.profitYen, h.profit.profitRate).split("（");
-  const tone = (h.profit.profitYen ?? 0) < 0 ? styles.loss : styles.gain;
-  return (
-    <div className={`${styles.profit} ${tone}`}>
-      {yen}
-      <small>{rate?.replace("）", "")}</small>
     </div>
   );
 }
@@ -43,7 +32,7 @@ function SingleHolding({ h }: { h: HoldingRow }) {
         <small>{formatQty(h.profit.qty)}</small>
       </div>
       <div>
-        <PriceChart holding={h} height={180} />
+        <PriceChart closes={h.history} entry={h.entry} height={180} />
         <small>点線は購入株価</small>
       </div>
       <div className={styles.wide}>
@@ -103,7 +92,7 @@ export default async function HomePage() {
             <li key={h.code} className={h.distance?.nearStop ? styles.alert : undefined}>
               <NameAndStatus h={h} />
               <ProfitText h={h} />
-              <PriceChart holding={h} height={56} />
+              <PriceChart closes={h.history} entry={h.entry} height={56} />
               <PriceRuler holding={h} />
             </li>
           ))}
