@@ -36,6 +36,17 @@ def to_row(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def to_split_row(item: dict[str, Any]) -> dict[str, Any] | None:
+    """株式分割・併合の権利落ち日なら stock_splits の行を返す。それ以外の日は None。
+
+    ライツイシュー（ExRT = 3）は、権利が行使されるまで株数が増えないため記録しない。
+    """
+    factor = _num(item.get("AdjFactor"))
+    if factor is None or factor <= 0 or factor == 1 or str(item.get("ExRT") or "") == "3":
+        return None
+    return {"code": item["Code"], "ex_date": item["Date"], "factor": factor}
+
+
 def known_codes(supabase: Any) -> set[str]:
     """stocks にある銘柄コードを、1,000 件ずつ全件読む。"""
     codes: set[str] = set()
@@ -49,10 +60,24 @@ def known_codes(supabase: Any) -> set[str]:
         start += PAGE_SIZE
 
 
-def ingest_day(jq: JQuantsClient, supabase: Any, date: str, codes: set[str] | None = None) -> int:
-    """1 日分の日足を upsert し、保存した件数を返す。stocks に無い銘柄はスキップする。"""
+def ingest_day(
+    jq: JQuantsClient,
+    supabase: Any,
+    date: str,
+    codes: set[str] | None = None,
+    splits_only: bool = False,
+) -> int:
+    """1 日分の日足と、その日の株式分割・併合を upsert し、保存した件数を返す。
+
+    stocks に無い銘柄はスキップする。splits_only なら日足は書かず、分割・併合の件数を返す。
+    """
     known = known_codes(supabase) if codes is None else codes
     items = jq.get("/equities/bars/daily", {"date": date})
+    splits = [s for i in items if i["Code"] in known and (s := to_split_row(i))]
+    if splits:
+        supabase.table("stock_splits").upsert(splits, on_conflict="code,ex_date").execute()
+    if splits_only:
+        return len(splits)
     rows = [to_row(i) for i in items if i["Code"] in known]
     skipped = len(items) - len(rows)
     if skipped:
@@ -87,13 +112,15 @@ def business_days(jq: JQuantsClient, start: str, end: str) -> list[str]:
     return sorted(c["Date"] for c in cal if str(c.get("HolDiv")) != "0")
 
 
-def ingest_range(jq: JQuantsClient, supabase: Any, start: str, end: str) -> list[str]:
+def ingest_range(
+    jq: JQuantsClient, supabase: Any, start: str, end: str, splits_only: bool = False
+) -> list[str]:
     """期間内の営業日を 1 日ずつ取り込む。失敗した日付の一覧を返す。"""
     codes = known_codes(supabase)
     failed: list[str] = []
     for day in business_days(jq, start, end):
         try:
-            n = ingest_day(jq, supabase, day, codes)
+            n = ingest_day(jq, supabase, day, codes, splits_only)
         except Exception as e:  # noqa: BLE001 - 1 日の失敗で全体を止めず、日付を残す
             print(f"{day}: 失敗しました（{type(e).__name__}）")
             failed.append(day)
@@ -107,6 +134,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--date", help="対象日（YYYY-MM-DD）")
     parser.add_argument("--from", dest="start", help="開始日（YYYY-MM-DD）")
     parser.add_argument("--to", dest="end", help="終了日（YYYY-MM-DD）")
+    parser.add_argument(
+        "--splits-only", action="store_true", help="日足は書かず、株式分割・併合だけを保存する"
+    )
     args = parser.parse_args(argv)
     if args.date and (args.start or args.end):
         parser.error("--date と --from/--to は同時に指定できません")
@@ -123,9 +153,10 @@ def main(argv: list[str] | None = None) -> None:
     jq = JQuantsClient(JQuantsConfig.from_env())
 
     if args.date:
-        print(f"{ingest_day(jq, supabase, args.date)} 件の日足を取り込みました")
+        n = ingest_day(jq, supabase, args.date, splits_only=args.splits_only)
+        print(f"{n} 件の{'分割・併合' if args.splits_only else '日足'}を取り込みました")
         return
-    failed = ingest_range(jq, supabase, args.start, args.end)
+    failed = ingest_range(jq, supabase, args.start, args.end, args.splits_only)
     if failed:
         print("失敗した日付: " + ", ".join(failed))
         sys.exit(1)
