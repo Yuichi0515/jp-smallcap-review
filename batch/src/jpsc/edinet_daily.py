@@ -17,6 +17,7 @@ from jpsc.config import Config
 from jpsc.edinet_metrics import calc_edinet_metrics, pick_balance
 from jpsc.metrics.compute import PAGE_SIZE
 from jpsc.metrics.disclosure import resolve_latest
+from jpsc.metrics.splits import adjust_disclosures, load_splits
 
 TABLE = "metrics_edinet_daily"
 CODE_CHUNK = 200  # in で一度に読む銘柄数
@@ -152,10 +153,11 @@ def build_rows(
         )
         submitted.update({d["doc_id"]: d.get("submitted_at") for d in docs})
 
+    splits = load_splits(supabase)
     out: list[dict[str, Any]] = []
     for code in codes:
         try:
-            frows = fins.get(code, [])
+            frows = adjust_disclosures(fins.get(code, []), splits.get(code, []), metric_date)
             latest, fy = resolve_latest(frows, metric_date)
             balance = pick_balance(balances.get(code, []), metric_date)
             hrows = holder_rows.get(code, [])
