@@ -10,7 +10,7 @@ class StockDetailTest {
 
     private val stock = "stocks" to """[{"code":"9001","name":"Ａ社","market":"グロース"}]"""
     private val prices =
-        "daily_prices" to """[{"trade_date":"2026-12-29","close":948},{"trade_date":"2026-12-28","close":null},{"trade_date":"2026-12-26","close":"940.5"}]"""
+        "adjusted_prices" to """[{"trade_date":"2026-12-29","close":948},{"trade_date":"2026-12-28","close":null},{"trade_date":"2026-12-26","close":"940.5"}]"""
 
     @Test
     fun `終値は古い順に並び、値の無い日は除く`() {

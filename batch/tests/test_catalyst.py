@@ -3,6 +3,8 @@
 import copy
 from types import SimpleNamespace
 
+import pytest
+
 from jpsc import catalyst
 
 DATE = "2026-12-10"
@@ -44,6 +46,10 @@ class FakeQuery:
     def limit(self, n):
         self.lim = n
         return self
+
+    def range(self, a, b):
+        assert a == 0  # 少ない行だけを扱う
+        return self.limit(b + 1)
 
     def upsert(self, rows, on_conflict=None, ignore_duplicates=False):
         self.rows, self.conflict, self.ignore = rows, on_conflict, ignore_duplicates
@@ -106,7 +112,7 @@ def make_db(status="planned", large=None, metrics=None, docs=None):
             "edinet_documents": docs or [],
             "stocks": [{"code": "13010", "name": "極洋"}],
             "plans": [{"user_id": "u1", "code": "13010", "status": status, "entry_price": 1000.0}],
-            "daily_prices": [{"code": "13010", "trade_date": DATE, "close": 1200.0}],
+            "adjusted_prices": [{"code": "13010", "trade_date": DATE, "close": 1200.0}],
             "large_holdings": large if large is not None else [],
             "metrics_edinet_daily": metrics or [],
             "metrics_daily": [],
@@ -353,7 +359,7 @@ def div_db(rows, rules=None):
     db = make_db()
     db.tables["plans"] = [{"user_id": "u1", "code": "12340", "status": "planned"}]
     db.tables["stocks"] = [{"code": "12340", "name": "テスト"}]
-    db.tables["daily_prices"] = [{"code": "12340", "trade_date": DIV_DATE, "close": 1000.0}]
+    db.tables["adjusted_prices"] = [{"code": "12340", "trade_date": DIV_DATE, "close": 1000.0}]
     db.tables["financial_statements"] = rows
     db.tables["notification_rules"] = rules or []
     return db
@@ -378,6 +384,17 @@ def test_FYの行はrawのNxFDivAnnを予想配当として使う():
     db = div_db([fs("2026-11-10", "3Q", 60), fs("2026-12-16", "FY", forecast=None, nx="70")])
     (n,) = div_items(db)
     assert n["title"] == "テスト: 増配予想（年 60 円 → 70 円）"
+
+
+@pytest.mark.parametrize(
+    ("factor", "now", "title"),
+    [(10, 500, None), (0.5, 30, "テスト: 増配予想（年 25 円 → 30 円）")],
+)
+def test_開示の間に分割や併合があれば基準をそろえて比べる(factor, now, title):
+    """50 円の後、10 株を 1 株に併合して 500 円なら増配ではない。1:2 の分割で 30 円なら増配。"""
+    db = div_db([fs("2026-11-10", "1Q", 50), fs("2026-12-16", "2Q", now)])
+    db.tables["stock_splits"] = [{"code": "12340", "ex_date": "2026-12-01", "factor": factor}]
+    assert [n["title"] for n in div_items(db)] == ([title] if title else [])
 
 
 def test_FYの行ではforecast_dividend_annualを見ない():
@@ -454,7 +471,7 @@ def check_db(statements, hypotheses=None, rules=None):
         {"code": "13010", "metric_date": "2026-12-09", "op_growth": -0.1, "growth_rate": 0.2},
         {"code": "13010", "metric_date": "2026-12-10", "op_growth": -0.2, "growth_rate": 0.3},
     ]
-    db.tables["daily_prices"] = [
+    db.tables["adjusted_prices"] = [
         {"code": "13010", "trade_date": "2026-11-30", "close": 1000.0},
         {"code": "13010", "trade_date": "2026-12-09", "close": 1100.0},
         {"code": "13010", "trade_date": DATE, "close": 1200.0},

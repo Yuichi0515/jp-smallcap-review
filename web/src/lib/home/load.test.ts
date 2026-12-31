@@ -118,7 +118,7 @@ describe("loadHome", () => {
           error: null,
         },
       ],
-      daily_prices: [
+      adjusted_prices: [
         {
           data: [
             { code: "1111", close: 1100 },
@@ -170,7 +170,7 @@ describe("loadHome", () => {
           error: null,
         },
       ],
-      daily_prices: [{ data: [], error: null }],
+      adjusted_prices: [{ data: [], error: null }],
       candidates: [{ data: [], error: null }],
     });
     const home = await loadHome(client);
@@ -234,7 +234,7 @@ describe("loadHome", () => {
     const { client, release } = gatedSupabase(events, 2, ["1111"]);
     const p = loadHome(client);
     await new Promise((r) => setTimeout(r, 0));
-    expect(events).toContain("start:daily_prices");
+    expect(events).toContain("start:adjusted_prices");
     release();
     await p;
   });
@@ -253,7 +253,7 @@ describe("loadHypothesisPlan", () => {
   it("保有中の計画を優先し、株数と損切りラインを出す", async () => {
     const client = fakeSupabase({
       plans: [{ data: [plan("planned", 500), plan("holding", 1000)], error: null }],
-      daily_prices: [{ data: [{ code: "1111", close: 1100 }], error: null }],
+      adjusted_prices: [{ data: [{ code: "1111", close: 1100 }], error: null }],
     });
     const r = await loadHypothesisPlan(client, "h1");
     expect(r?.holding).toBe(true);

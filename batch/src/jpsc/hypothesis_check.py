@@ -83,7 +83,7 @@ def _created_day(h: dict[str, Any]) -> str:
 def _close(supabase: Any, code: str, day: str) -> float | None:
     """day 以前でいちばん新しい終値。"""
     rows = (
-        supabase.table("daily_prices")
+        supabase.table("adjusted_prices")
         .select("*")
         .eq("code", code)
         .lte("trade_date", day)

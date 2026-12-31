@@ -1,7 +1,8 @@
 """短期見通しの保存と答え合わせ。python -m jpsc.forecast --date YYYY-MM-DD
 
 その日の candidates の銘柄について 1d・5d・20d の見通しを forecasts に保存し、
-期日が来た見通しを日足の終値で答え合わせする。計算は jpsc.screening.forecast の関数を使う。
+期日が来た見通しを日足の終値で答え合わせする。
+答え合わせ前の見通しと終値は、どちらも今の株数の基準（分割・併合の調整後）でそろえる。計算は jpsc.screening.forecast の関数を使う。
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ def _candidate_codes(supabase: Any, user_id: str, run_date: str) -> list[str]:
 def _recent_closes(supabase: Any, code: str, base_date: str) -> list[float]:
     """基準日までの直近 REQUIRED_CLOSES 日の終値（古い順）。終値が無い日は除く。"""
     res = (
-        supabase.table("daily_prices")
+        supabase.table("adjusted_prices")
         .select("trade_date,close")
         .eq("code", code)
         .lte("trade_date", base_date)
@@ -109,7 +110,7 @@ def settle_forecasts(supabase: Any, user_id: str) -> dict[str, dict[str, int]]:
         if h is None or f.get("base_date") is None or f.get("base_close") is None:
             continue
         res = (
-            supabase.table("daily_prices")
+            supabase.table("adjusted_prices")
             .select("trade_date,close")
             .eq("code", f["code"])
             .gt("trade_date", f["base_date"])

@@ -58,13 +58,13 @@ describe("loadHoldings", () => {
 describe("loadAvgVolume", () => {
   it("直近 20 日の出来高の平均を返す", async () => {
     const { client, ops } = fake({
-      daily_prices: { data: [{ volume: 1000 }, { volume: "3000" }], error: null },
+      adjusted_prices: { data: [{ volume: 1000 }, { volume: "3000" }], error: null },
     });
     expect(await loadAvgVolume(client, "1001")).toBe(2000);
-    expect(ops).toContainEqual(["daily_prices", "limit", [20]]);
+    expect(ops).toContainEqual(["adjusted_prices", "limit", [20]]);
   });
   it("日足が無ければ null", async () => {
-    const { client } = fake({ daily_prices: { data: [], error: null } });
+    const { client } = fake({ adjusted_prices: { data: [], error: null } });
     expect(await loadAvgVolume(client, "1001")).toBeNull();
   });
 });

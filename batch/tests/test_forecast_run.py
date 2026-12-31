@@ -126,7 +126,7 @@ def test_候補の銘柄に1d_5d_20dの見通しを作る():
     db = FakeSupabase(
         {
             "candidates": [cand("A", "kiyohara"), cand("A", "endo"), cand("B", "endo")],
-            "daily_prices": history("A") + history("B"),
+            "adjusted_prices": history("A") + history("B"),
         }
     )
     assert fc.save_forecasts(db, "u1", BASE.isoformat()) == 6
@@ -145,7 +145,7 @@ def test_終値が足りない銘柄は作らない():
     db = FakeSupabase(
         {
             "candidates": [cand("A", "endo"), cand("S", "endo")],
-            "daily_prices": history("A") + history("S", n=60),
+            "adjusted_prices": history("A") + history("S", n=60),
         }
     )
     assert fc.save_forecasts(db, "u1", BASE.isoformat()) == 3
@@ -168,7 +168,7 @@ def test_期日が来た見通しを答え合わせする():
                 forecast_row("20d", id=3),
                 forecast_row("1d", id=4, code="B"),
             ],
-            "daily_prices": prices("A", date(2026, 8, 11), [101, 102, 103, 104, 120, 90])
+            "adjusted_prices": prices("A", date(2026, 8, 11), [101, 102, 103, 104, 120, 90])
             + prices("B", date(2026, 8, 10), [100]),
         }
     )
@@ -187,10 +187,10 @@ def test_期日が来た見通しを答え合わせする():
 
 def test_2回実行しても行は増えず答え合わせ済みは変わらない():
     """同じ日に 2 回実行しても行は増えず、答え合わせ済みの行は変わらない。"""
-    db = FakeSupabase({"candidates": [cand("A", "endo")], "daily_prices": history("A")})
+    db = FakeSupabase({"candidates": [cand("A", "endo")], "adjusted_prices": history("A")})
     assert fc.run(db, BASE.isoformat()) == 0
     # 翌日の日足が入り、1d が答え合わせされる
-    db.tables["daily_prices"] += prices("A", BASE + timedelta(days=1), [100.5])
+    db.tables["adjusted_prices"] += prices("A", BASE + timedelta(days=1), [100.5])
     fc.run(db, BASE.isoformat())
     done = {r["horizon"]: dict(r) for r in fcs(db)}
     assert len(done) == 3 and done["1d"]["verdict"] == "hit"
@@ -204,7 +204,7 @@ def test_終わりに件数と的中数を出す(capsys):
     db = FakeSupabase(
         {
             "candidates": [cand("A", "endo")],
-            "daily_prices": history("A")
+            "adjusted_prices": history("A")
             + prices("A", BASE + timedelta(days=1), [100.5])
             + prices("Z", date(2026, 8, 10), [100, 100]),
             "forecasts": [forecast_row("1d", id=9, code="Z", base_date="2026-08-10")],

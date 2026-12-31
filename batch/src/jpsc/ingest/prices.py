@@ -86,6 +86,10 @@ def ingest_day(
         supabase.table("daily_prices").upsert(
             rows[i : i + CHUNK_SIZE], on_conflict="code,trade_date"
         ).execute()
+    # 日足が新しい基準に変わった直後に、保有の取得単価などもそろえる（まだ反映していない分だけ）
+    fixed = supabase.rpc("apply_stock_splits").execute().data
+    if fixed:
+        print(f"{date}: 株式分割・併合に合わせて計画を {fixed} 件直しました")
     return len(rows)
 
 

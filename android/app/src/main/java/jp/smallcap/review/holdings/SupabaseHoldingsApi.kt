@@ -45,7 +45,7 @@ class SupabaseHoldingsApi(
 
     override fun fetchPrices(codes: List<String>): String {
         val list = URLEncoder.encode(codes.joinToString(",", "(", ")"), "UTF-8")
-        return get("daily_prices?select=code,close&code=in.$list&order=trade_date.desc&limit=${codes.size * HISTORY_DAYS}")
+        return get("adjusted_prices?select=code,close&code=in.$list&order=trade_date.desc&limit=${codes.size * HISTORY_DAYS}")
     }
 
     override fun fetchEdinetMetrics(codes: List<String>): String {

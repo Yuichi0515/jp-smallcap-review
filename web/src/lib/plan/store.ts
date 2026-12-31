@@ -27,7 +27,7 @@ export async function loadAvgVolume(
   code: string,
 ): Promise<number | null> {
   const res = await supabase
-    .from("daily_prices")
+    .from("adjusted_prices")
     .select("volume")
     .eq("code", code)
     .order("trade_date", { ascending: false })

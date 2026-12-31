@@ -60,7 +60,7 @@ class SupabaseSummaryRepository(private val client: SupabaseClient) : SummaryRep
             if (codes.isEmpty()) {
                 "[]"
             } else {
-                client.from("daily_prices")
+                client.from("adjusted_prices")
                     .select(Columns.list("code", "close")) {
                         filter { isIn("code", codes) }
                         order("trade_date", Order.DESCENDING)

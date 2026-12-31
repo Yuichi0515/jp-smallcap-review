@@ -21,7 +21,7 @@ export const TARGET_CRITERIA = {
   minOpGrowth: 0.1,
   /** 利益の裏付け: growth_rate がこの値以上 */
   minGrowthRate: 0.1,
-  /** ma_gap_25d がこの値以下なら、株式分割の可能性として外す */
+  /** ma_gap_25d がこの値以下なら、急落した会社として外す（分割は指標の計算で調整済み） */
   splitMaGap: -0.4,
   /** 基準日からこの日数以内に AI 分析レポートがあれば外す */
   reportWindowDays: 30,

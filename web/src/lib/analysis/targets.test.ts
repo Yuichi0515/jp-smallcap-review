@@ -142,7 +142,7 @@ describe("外す会社", () => {
     expect(reasonsOf(okFacts({ tobDates: m(["2026-07-01"]) }))).toBeUndefined();
   });
 
-  it("25 日線との乖離が -0.4 以下なら株式分割の可能性として外し、-0.39 なら外さない", () => {
+  it("25 日線との乖離が -0.4 以下なら急落として外し、-0.39 なら外さない", () => {
     expect(reasonsOf(withMetrics({ maGap25d: -0.4 }))).toEqual(["split"]);
     expect(reasonsOf(withMetrics({ maGap25d: -0.39 }))).toBeUndefined();
   });

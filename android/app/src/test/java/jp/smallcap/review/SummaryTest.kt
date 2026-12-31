@@ -97,7 +97,7 @@ class SummaryTest {
     }
 
     @Test
-    fun `保有は plans の holding の行、終値は daily_prices の最新の close を使う`() {
+    fun `保有は plans の holding の行、終値は adjusted_prices の最新の close を使う`() {
         val plans =
             """[{"code":"1111","budget_jpy":"40000.00","entry_price":1000,"stop_loss_pct":20,"target_price":null},
                {"code":"2222","budget_jpy":30000,"entry_price":null,"stop_loss_pct":null,"target_price":null}]"""

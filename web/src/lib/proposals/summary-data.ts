@@ -54,7 +54,7 @@ export async function loadMonthlySummaryInput(
     if (codes.length > 0) {
       for (let from = 0; ; from += PAGE) {
         const res = await supabase
-          .from("daily_prices")
+          .from("adjusted_prices")
           .select("code, trade_date, close")
           .in("code", codes)
           .gte("trade_date", start)

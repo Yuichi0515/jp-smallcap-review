@@ -94,7 +94,9 @@ def make_db():
                     "target_price": None,
                 }
             ],
-            "daily_prices": [{"code": "1234", "trade_date": DATE, "close": 1000.0, "volume": 100}],
+            "adjusted_prices": [
+                {"code": "1234", "trade_date": DATE, "close": 1000.0, "volume": 100}
+            ],
             "metrics_daily": [],
             "candidates": [],
             "notification_rules": [],
@@ -138,14 +140,14 @@ def test_終値が無い銘柄とclosedの計画は読まない():
     db.tables["plans"][0]["status"] = "closed"
     assert run.load_plans(db, "u1", DATE) == []
     db = make_db()
-    db.tables["daily_prices"] = []
+    db.tables["adjusted_prices"] = []
     assert run.load_plans(db, "u1", DATE) == []
 
 
 def test_出来高は直近21営業日を古い順に渡す():
     """その日を含む直近 21 営業日分の出来高を古い順に返す。"""
     db = make_db()
-    db.tables["daily_prices"] = [
+    db.tables["adjusted_prices"] = [
         {"code": "1234", "trade_date": f"2026-07-{d:02d}", "close": 1, "volume": d}
         for d in range(1, 31)
     ] + [{"code": "1234", "trade_date": DATE, "close": 1, "volume": 99}]

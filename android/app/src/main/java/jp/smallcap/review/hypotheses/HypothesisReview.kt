@@ -52,7 +52,7 @@ fun loadReview(rest: RestReader, h: HypothesisDetail): HypothesisReview {
     fun rows(path: String) = (Json.parseToJsonElement(rest.get(path)) as JsonArray).map { it.jsonObject }
 
     fun close(until: String): Double? =
-        rows("daily_prices?select=close&code=eq.${enc(h.code)}&close=gt.0$until&order=trade_date.desc&limit=1").firstOrNull()?.num("close")
+        rows("adjusted_prices?select=close&code=eq.${enc(h.code)}&close=gt.0$until&order=trade_date.desc&limit=1").firstOrNull()?.num("close")
     val checks =
         runCatching {
             rows(

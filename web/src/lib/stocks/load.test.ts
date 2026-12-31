@@ -35,7 +35,7 @@ describe("loadStockDetail", () => {
     const { client, calls } = fakeSupabase({
       stocks: ok([{ code: "1111", name: "A社", market: "グロース" }]),
       metrics_daily: ok([{ metric_date: "2026-12-10", market_cap: "1.5e9", per: 10, flags: ["x"] }]),
-      daily_prices: ok([
+      adjusted_prices: ok([
         { trade_date: "2026-12-10", close: 200 },
         { trade_date: "2026-12-09", close: "100" },
       ]),
@@ -55,7 +55,7 @@ describe("loadStockDetail", () => {
     expect(d.pending).toEqual([
       { horizon: "5d", dueDate: "2026-12-20", rangeLow: 90, rangeHigh: 110 },
     ]);
-    const price = calls.find((c) => c.table === "daily_prices")!;
+    const price = calls.find((c) => c.table === "adjusted_prices")!;
     expect(price.ops).toContainEqual(["limit", [120]]);
     expect(price.ops).toContainEqual(["eq", ["code", "1111"]]);
   });

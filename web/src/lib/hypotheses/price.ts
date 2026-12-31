@@ -9,7 +9,7 @@ export async function loadPriceChange(
   createdDate: string,
 ): Promise<PriceChange | null> {
   const latest = (until?: string) => {
-    const q = supabase.from("daily_prices").select("close").eq("code", code).gt("close", 0);
+    const q = supabase.from("adjusted_prices").select("close").eq("code", code).gt("close", 0);
     return (until ? q.lte("trade_date", until) : q).order("trade_date", { ascending: false }).limit(1);
   };
   const [a, b] = await Promise.all([latest(createdDate), latest()]);

@@ -21,6 +21,7 @@ class FakeSupabase:
         self.known = list(known)
         self.prices = {}
         self.splits = []
+        self.applied = 0
         self.upsert_sizes = []
         self._table = None
         self._op = None
@@ -29,6 +30,12 @@ class FakeSupabase:
     def table(self, name):
         self._table = name
         return self
+
+    def rpc(self, name):
+        # 日足を保存した後に呼ばれること
+        assert name == "apply_stock_splits" and self.prices
+        self.applied += 1
+        return type("Q", (), {"execute": lambda _s: type("R", (), {"data": 0})()})()
 
     def select(self, cols):
         self._op = "select"
@@ -253,6 +260,7 @@ def test_split_is_saved_only_on_ex_date():
         {"code": "2", "ex_date": "2026-09-01", "factor": 10},
     ]
     assert db.splits == expected
+    assert db.applied == 1
     assert len(db.prices) == 4
 
 
@@ -284,6 +292,7 @@ def test_splits_only_does_not_write_prices():
     jq = static_jq([dict(BAR, AdjFactor=0.25, ExRT="1")])
     assert prices.ingest_day(jq, db, "2026-09-01", splits_only=True) == 1
     assert db.prices == {}
+    assert db.applied == 0
     assert db.splits == [{"code": "13010", "ex_date": "2026-09-01", "factor": 0.25}]
 
 
