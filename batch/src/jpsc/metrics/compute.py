@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from typing import Any
 
 from jpsc.metrics.disclosure import resolve_latest
+from jpsc.metrics.splits import adjust_disclosures, adjust_prices, load_splits
 from jpsc.metrics.temperature import avg_turnover_20d, calc_temperature
 from jpsc.metrics.valuation import calc_valuation
 
@@ -59,7 +61,7 @@ def fetch_prices(
 
 
 def fetch_financials(
-    supabase: Any, code: str, metric_date: str
+    supabase: Any, code: str, metric_date: str, splits: Sequence[dict[str, Any]] = ()
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """対象日までに開示された決算を読み、最新の開示と、FY の新しい 2 つを選んで返す。"""
     res = (
@@ -70,7 +72,8 @@ def fetch_financials(
         .order("disclosed_date", desc=True)
         .limit(FINANCIALS_LIMIT)
     )
-    return resolve_latest(res.execute().data or [], metric_date)
+    rows = adjust_disclosures(res.execute().data or [], splits, metric_date)
+    return resolve_latest(rows, metric_date)
 
 
 def build_row(
@@ -79,8 +82,10 @@ def build_row(
     prices: list[dict[str, Any]],
     latest: dict[str, Any] | None,
     fy: list[dict[str, Any]],
+    splits: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    """metrics_daily に保存する 1 行を作る。"""
+    """metrics_daily に保存する 1 行を作る。latest と fy は分割の調整が済んだものを渡す。"""
+    prices = adjust_prices(prices, splits, metric_date)
     today = prices[-1] if prices and prices[-1].get("trade_date") == metric_date else None
     close = today.get("close") if today else None
 
@@ -122,8 +127,9 @@ def compute_and_save(
     """
     limit = max_market_cap_from_env() if max_market_cap is None else max_market_cap
     prices = fetch_prices(supabase, code, metric_date)
-    latest, fy = fetch_financials(supabase, code, metric_date)
-    row = build_row(code, metric_date, prices, latest, fy)
+    splits = load_splits(supabase, code).get(code, [])
+    latest, fy = fetch_financials(supabase, code, metric_date, splits)
+    row = build_row(code, metric_date, prices, latest, fy, splits)
     if row["market_cap"] is not None and row["market_cap"] >= limit:
         return None
     supabase.table("metrics_daily").upsert(row, on_conflict="code,metric_date").execute()

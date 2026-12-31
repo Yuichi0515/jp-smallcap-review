@@ -300,3 +300,12 @@ def test_計算で例外が起きた銘柄以外は保存する(monkeypatch):
     db.tables["daily_prices"][1]["close"] = 999.0
     assert ed.run(db, DAY) == ["2222"]
     assert sorted(saved(db)) == ["1111", "3333"]
+
+
+def test_開示の後に分割した銘柄は株数を直して計算する():
+    """1:2 の分割なら株数が 2 倍になり、現実的なネットキャッシュ比率は半分になる"""
+    split = {"code": "1111", "ex_date": "2026-12-01", "factor": 0.5}
+    db = make_db(balance_details=[balance("1111"), balance("2222")], stock_splits=[split])
+    rows = {r["code"]: r for r in ed.build_rows(db, ["1111", "2222"], DAY, [])}
+    assert rows["2222"]["nc_ratio_realistic"] == pytest.approx(0.8)
+    assert rows["1111"]["nc_ratio_realistic"] == pytest.approx(0.4)
