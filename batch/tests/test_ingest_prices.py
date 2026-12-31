@@ -20,6 +20,7 @@ class FakeSupabase:
     def __init__(self, known=("13010",)):
         self.known = list(known)
         self.prices = {}
+        self.splits = []
         self.upsert_sizes = []
         self._table = None
         self._op = None
@@ -38,8 +39,12 @@ class FakeSupabase:
         return self
 
     def upsert(self, rows, on_conflict):
-        assert self._table == "daily_prices"
-        assert on_conflict == "code,trade_date"
+        if self._table == "stock_splits":
+            assert on_conflict == "code,ex_date"
+            self.splits.extend(rows)
+            rows = []
+        else:
+            assert (self._table, on_conflict) == ("daily_prices", "code,trade_date")
         self._op = "upsert"
         self._rows = rows
         return self
@@ -230,3 +235,67 @@ def test_business_days_raises_other_http_errors():
     jq = make_jq(lambda r: httpx.Response(400, json={"message": "bad"}))
     with pytest.raises(prices.JQuantsHTTPError):
         prices.business_days(jq, "2026-09-01", "2026-09-02")
+
+
+def test_split_is_saved_only_on_ex_date():
+    """分割と併合の権利落ち日だけ stock_splits に保存し、ライツイシューと未知の銘柄は保存しない"""
+    bars = [
+        dict(BAR, Code="1", AdjFactor=0.5, ExRT="1"),
+        dict(BAR, Code="2", AdjFactor="10.0", ExRT="2"),
+        dict(BAR, Code="3", AdjFactor=0.9, ExRT="3"),
+        dict(BAR, Code="4", AdjFactor=1.0, ExRT=""),
+        dict(BAR, Code="5", AdjFactor=0.5),
+    ]
+    db = FakeSupabase(known=("1", "2", "3", "4"))
+    assert prices.ingest_day(static_jq(bars), db, "2026-09-01") == 4
+    expected = [
+        {"code": "1", "ex_date": "2026-09-01", "factor": 0.5},
+        {"code": "2", "ex_date": "2026-09-01", "factor": 10},
+    ]
+    assert db.splits == expected
+    assert len(db.prices) == 4
+
+
+def test_invalid_factor_is_not_saved():
+    """AdjFactor が欠損・0 以下の銘柄は保存しない"""
+    bars = [
+        dict(BAR, Code="1", AdjFactor=0),
+        dict(BAR, Code="2", AdjFactor=-1),
+        dict(BAR, Code="3"),
+    ]
+    db = FakeSupabase(known=("1", "2", "3"))
+    prices.ingest_day(static_jq(bars), db, "2026-09-01")
+    assert db.splits == []
+
+
+def test_no_split_day_does_not_write_stock_splits():
+    """分割・併合が 1 件も無い日は stock_splits に書き込まない"""
+    db = FakeSupabase()
+    tables = []
+    orig = db.table
+    db.table = lambda name: (tables.append(name), orig(name))[1]
+    prices.ingest_day(static_jq([dict(BAR, AdjFactor=1.0)]), db, "2026-09-01")
+    assert "stock_splits" not in tables
+
+
+def test_splits_only_does_not_write_prices():
+    """splits_only なら日足は書かず、分割・併合の件数を返す"""
+    db = FakeSupabase()
+    jq = static_jq([dict(BAR, AdjFactor=0.25, ExRT="1")])
+    assert prices.ingest_day(jq, db, "2026-09-01", splits_only=True) == 1
+    assert db.prices == {}
+    assert db.splits == [{"code": "13010", "ex_date": "2026-09-01", "factor": 0.25}]
+
+
+def test_ingest_range_passes_splits_only():
+    """ingest_range の splits_only は ingest_day に渡り、日足は書かれない"""
+
+    def handler(request):
+        if request.url.path.endswith("/markets/calendar"):
+            return httpx.Response(200, json={"data": [{"Date": "2026-09-01", "HolDiv": "1"}]})
+        return httpx.Response(200, json={"data": [dict(BAR, AdjFactor=0.5, ExRT="1")]})
+
+    db = FakeSupabase()
+    assert prices.ingest_range(make_jq(handler), db, "2026-09-01", "2026-09-01", True) == []
+    assert db.prices == {}
+    assert len(db.splits) == 1
