@@ -13,7 +13,7 @@ const row = (code: string, close: number, target: number | null = null, hypothes
 describe("buildTasks", () => {
   it("損切り割れ、接近、目標到達、分析、通知の順に並べる", () => {
     const holdings = [row("1", 1100), row("2", 1300, 1200), row("3", 820, null, "h3"), row("4", 700)];
-    const target = { code: "9", name: "A社", picks: [] };
+    const target = { code: "9", name: "A社", picks: [], streak: 3 };
     const tasks = buildTasks(holdings, [target], 2);
     expect(tasks.map((t) => t.title)).toEqual([
       "4を売るか決める",

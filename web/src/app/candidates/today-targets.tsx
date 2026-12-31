@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadTargets, type TargetCompany } from "@/lib/analysis/targets";
-import { analysisHref, formatExcludeReasons, formatPick } from "@/lib/analysis/targets-format";
+import { analysisHref, formatExcludeReasons, formatPick, formatStreak, formatUnmet } from "@/lib/analysis/targets-format";
 import { toJstDate } from "@/lib/stocks/holders";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +40,7 @@ export async function TodayTargets() {
           {result.targets.map((c) => (
             <li key={c.code}>
               <CompanyLine c={c} />
+              <small>{formatStreak(c.streak)}</small>
               <Link href={analysisHref(c.code)}>分析する</Link>
             </li>
           ))}
@@ -53,6 +54,19 @@ export async function TodayTargets() {
               <li key={c.code}>
                 <CompanyLine c={c} />
                 {formatExcludeReasons(c.reasons)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {result.waiting.length > 0 ? (
+        <details>
+          <summary>様子を見る会社 {result.waiting.length} 社</summary>
+          <ul>
+            {result.waiting.map((c) => (
+              <li key={c.code}>
+                <CompanyLine c={c} />
+                {formatUnmet(c.unmet, c.streak)}
               </li>
             ))}
           </ul>
