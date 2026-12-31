@@ -8,6 +8,7 @@
     <application
         android:name=".SmallcapApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="小型株レビュー"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

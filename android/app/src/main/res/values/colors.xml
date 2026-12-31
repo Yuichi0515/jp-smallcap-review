@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- アイコンの下地。ui/Theme.kt の accent と同じ色 -->
+    <color name="ic_launcher_background">#FF6B2FA0</color>
+</resources>
