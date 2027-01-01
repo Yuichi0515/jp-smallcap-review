@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { saveAiResult, saveReview } from "@/lib/reviews/store";
+import { saveAiReview, todayJst } from "@/lib/reviews/ai-data";
+import { readReviewAnswer } from "@/lib/reviews/ai-prompt";
+import { loadReviews, saveAiResult, saveReview } from "@/lib/reviews/store";
 import { createClient } from "@/lib/supabase/server";
 
 export type ReviewFormState = { error: string | null };
@@ -32,4 +34,30 @@ export async function saveAiResultAction(
   if (!r.ok) return { error: r.error };
   revalidatePath("/reviews");
   return { error: null };
+}
+
+export type AiReviewState = {
+  /** 送信のたびに増やす。入力欄を作り直す合図 */
+  seq: number;
+  error: string | null;
+  message: string | null;
+  /** 保存できなかったときに、入力欄へ戻す文 */
+  answer: string;
+};
+
+/** 振り返り用の文章への Claude の答えを、新しい振り返りとして保存する。 */
+export async function saveAiReviewAction(prev: AiReviewState, formData: FormData): Promise<AiReviewState> {
+  const raw = formData.get("answer");
+  const answer = typeof raw === "string" ? raw : "";
+  const supabase = await createClient();
+  const r = await loadReviews(supabase)
+    .then((reviews) => saveAiReview(supabase, reviews, todayJst(), answer))
+    .catch(() => ({ ok: false as const, error: "保存できませんでした。時間をおいてもう一度試してください" }));
+  const seq = prev.seq + 1;
+  if (!r.ok) return { seq, error: r.error, message: null, answer };
+  revalidatePath("/reviews");
+  const message = readReviewAnswer(answer)
+    ? "保存しました。下に会社ごとの結果を出しています"
+    : "保存しました。会社ごとの結果は読み取れなかったので、全文だけを出しています";
+  return { seq, error: null, message, answer: "" };
 }

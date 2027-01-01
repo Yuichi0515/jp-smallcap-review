@@ -1,9 +1,46 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { createReview, saveAiResultAction, type ReviewFormState } from "./actions";
+import { AI_RESULT_MAX_LENGTH } from "@/lib/reviews/validate";
+import {
+  type AiReviewState,
+  createReview,
+  type ReviewFormState,
+  saveAiResultAction,
+  saveAiReviewAction,
+} from "./actions";
 
 const initial: ReviewFormState = { error: null };
+
+const aiInitial: AiReviewState = { seq: 0, error: null, message: null, answer: "" };
+
+/** 振り返り用の文章への Claude の答えを、そのまま貼って保存する。 */
+export function AiReviewForm() {
+  const [state, action, pending] = useActionState(saveAiReviewAction, aiInitial);
+  return (
+    <form action={action}>
+      <p>
+        <label>
+          Claude の答え（最後まで全部貼り付け）
+          {/* 送信のたびに作り直す。保存できたら空に、失敗したら入力を戻す */}
+          <textarea
+            key={state.seq}
+            name="answer"
+            rows={4}
+            required
+            maxLength={AI_RESULT_MAX_LENGTH}
+            defaultValue={state.answer}
+          />
+        </label>
+      </p>
+      {state.error ? <p role="alert">{state.error}</p> : null}
+      {state.message ? <p role="status">{state.message}</p> : null}
+      <button type="submit" disabled={pending}>
+        保存する
+      </button>
+    </form>
+  );
+}
 
 export function ReviewForm({ start, end }: { start: string; end: string }) {
   const [state, action, pending] = useActionState(createReview, initial);
@@ -33,12 +70,12 @@ export function ReviewForm({ start, end }: { start: string; end: string }) {
 }
 
 /** まとめ文をクリップボードにコピーする。 */
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label = "分析用の文章をコピー" }: { text: string; label?: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setMsg("コピーしました。claude.ai に貼って分析してください");
+      setMsg("コピーしました。Claude に貼ってください");
     } catch {
       setMsg("コピーできませんでした。下の文章を手で選んでコピーしてください");
     }
@@ -46,7 +83,7 @@ export function CopyButton({ text }: { text: string }) {
   return (
     <>
       <button type="button" onClick={copy}>
-        分析用の文章をコピー
+        {label}
       </button>
       {msg ? <span role="status"> {msg}</span> : null}
     </>

@@ -1,0 +1,13 @@
+.review { padding: 4px 0 16px; border-top: 1px solid var(--line); }
+.review summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); cursor: pointer; }
+.review h4 { margin: 12px 0 4px; }
+.full { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.items { margin: 0; padding: 0; list-style: none; }
+.items li { padding: 8px 0; }
+.items li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.items p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.next { color: var(--sub); }
+.state { padding: 1px 10px; border-radius: 4px; background: var(--tint); font-size: 13px; }
+.state[data-state="win"] { color: var(--gain); }
+.state[data-state="at_risk"] { background: var(--caution-tint); color: var(--caution); }
+.state[data-state="lose"] { background: var(--loss-tint); color: var(--loss); }
