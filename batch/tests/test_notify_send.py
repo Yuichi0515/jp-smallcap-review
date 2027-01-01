@@ -127,3 +127,13 @@ def test_404の端末は削除し_他のエラーは終了コード1(capsys):
     out = capsys.readouterr()
     assert "secret-key-value" not in out.out + out.err
     assert all(n["sent_at"] is None for n in db.tables["notifications"])
+
+
+def test_振り返りはまとめず1通で送り_画面を開く印を付ける():
+    review = {**notif("r", "low", "週次の振り返りの日"), "type": "review_due"}
+    db = make_db([{"id": "d1", "fcm_token": "t1"}], [notif("c", "mid", "C"), review])
+    client, posts = make_client(lambda t: 200)
+    assert send.run(db, DATE, SA, client, lambda sa: "tok") == 0
+    assert [p["message"]["notification"]["title"] for p in posts] == ["C", "週次の振り返りの日"]
+    assert [p["message"].get("data") for p in posts] == [None, {"open": "reviews"}]
+    assert all(n["sent_at"] is not None for n in db.tables["notifications"])

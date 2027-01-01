@@ -20,10 +20,12 @@ export default async function NotificationsPage() {
       ) : null}
 
       {rows.length === 0 ? <p>まだ通知はありません</p> : null}
-      {rows.map((n) => (
+      {rows.map((n) => {
+        const href = n.type === "review_due" ? "/reviews" : n.code ? `/stocks/${encodeURIComponent(n.code)}` : null;
+        return (
         <section key={n.id} style={n.readAt === null ? { fontWeight: "bold" } : undefined}>
           <h2 style={{ fontSize: "1rem", margin: "0.5rem 0 0" }}>
-            {n.code ? <Link href={`/stocks/${encodeURIComponent(n.code)}`}>{n.title}</Link> : n.title}
+            {href ? <Link href={href}>{n.title}</Link> : n.title}
           </h2>
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{n.body}</p>
           <p style={{ margin: 0 }}>
@@ -36,7 +38,8 @@ export default async function NotificationsPage() {
             </form>
           ) : null}
         </section>
-      ))}
+        );
+      })}
     </main>
   );
 }

@@ -204,3 +204,30 @@ def test_設定の行は初期値に上書きされる():
     }
     run.run(db, DATE)
     assert db.tables["notifications"] == []
+
+
+def _reviews(date, previous, rules=None):
+    db = make_db()
+    db.tables["plans"] = []
+    db.tables["candidates"] = [_cand(previous, "1111", "endo"), _cand(date, "1111", "endo")]
+    db.tables["notification_rules"] = rules or []
+    run.run(db, date)
+    run.run(db, date)
+    return [(n["dedupe_key"], n["notify_date"], n["body"]) for n in db.tables["notifications"]]
+
+
+def test_振り返りの通知に_Claude_に頼む手順を書く():
+    got = _reviews("2026-08-07", "2026-08-06")
+    assert got == [("review_due:2026-08-07", "2026-08-07", run.REVIEW_BODY)]
+
+
+def test_振り返りの日が休みなら_次の実行日に1件だけ出す():
+    """12/31（月末）と 1/1（金曜）が休みなら、1/4 に 1 件だけ出す。休みをはさまなければ出さない。"""
+    got = _reviews("2027-01-04", "2026-12-30")
+    assert got == [("review_due:2027-01-01", "2027-01-04", run.REVIEW_BODY)]
+    assert _reviews("2026-08-10", "2026-08-07") == []
+
+
+def test_振り返りをオフにしていれば_休みの後も出さない():
+    off = {"user_id": "u1", "type": "review_due", "enabled": False, "priority": "low"}
+    assert _reviews("2027-01-04", "2026-12-30", [off]) == []

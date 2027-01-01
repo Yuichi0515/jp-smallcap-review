@@ -7,6 +7,7 @@ import {
   STOP_PCT_ERROR,
   toPercent,
   validateSettings,
+  WEEKDAY_ERROR,
 } from "./validate";
 
 describe("toPercent", () => {
@@ -42,7 +43,11 @@ describe("parseRatio（出来高の倍率）", () => {
 });
 
 function form(): Record<string, string> {
-  const f: Record<string, string> = { "stop_loss.near_stop_pct": "3", "volume_surge.ratio": "3" };
+  const f: Record<string, string> = {
+    "stop_loss.near_stop_pct": "3",
+    "volume_surge.ratio": "3",
+    "review_due.weekly_weekday": "4",
+  };
   for (const t of ALL_RULE_TYPES) {
     f[t + ".enabled"] = "on";
     f[t + ".priority"] = DEFAULT_RULES[t].priority;
@@ -59,6 +64,14 @@ describe("validateSettings", () => {
       ok: false,
       errors: { "stop_loss.near_stop_pct": STOP_PCT_ERROR, "volume_surge.ratio": RATIO_ERROR },
     });
+  });
+  it("振り返りの曜日（月〜金）と月末の有無を保存し、範囲外の曜日はエラー", () => {
+    const r = validateSettings({ ...form(), "review_due.weekly_weekday": "0" }, DEFAULT_RULES);
+    expect(r.ok && r.rules.review_due.params).toEqual({ weekly_weekday: 0, monthly: false });
+    for (const v of ["5", "-1", "1.5", ""]) {
+      const bad = validateSettings({ ...form(), "review_due.weekly_weekday": v }, DEFAULT_RULES);
+      expect(bad).toEqual({ ok: false, errors: { "review_due.weekly_weekday": WEEKDAY_ERROR } });
+    }
   });
   it("優先度が不正ならエラー", () => {
     const f = form();

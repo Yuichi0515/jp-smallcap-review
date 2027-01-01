@@ -4,6 +4,7 @@ export type Priority = "high" | "mid" | "low";
 
 export type NotificationRow = {
   id: string;
+  type: string | null;
   title: string;
   body: string | null;
   code: string | null;
@@ -15,6 +16,7 @@ export type NotificationRow = {
 
 type Raw = {
   id: string;
+  type: string | null;
   title: string;
   body: string | null;
   code: string | null;
@@ -31,12 +33,13 @@ const MAX_ROWS = 100;
 export async function loadNotifications(supabase: SupabaseClient): Promise<NotificationRow[]> {
   const res = await supabase
     .from("notifications")
-    .select("id, title, body, code, priority, notify_date, created_at, read_at")
+    .select("id, type, title, body, code, priority, notify_date, created_at, read_at")
     .order("created_at", { ascending: false })
     .limit(MAX_ROWS);
   if (res.error) throw new Error(`通知を読めませんでした: ${res.error.message}`);
   return ((res.data ?? []) as unknown as Raw[]).map((r) => ({
     id: r.id,
+    type: r.type,
     title: r.title,
     body: r.body,
     code: r.code,
