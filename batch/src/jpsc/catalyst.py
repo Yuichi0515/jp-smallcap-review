@@ -12,6 +12,7 @@ import os
 import sys
 from typing import Any
 
+from jpsc.buy_timing import buy_timing_notifications, cancel_expired_steps
 from jpsc.disclosure import earnings_update_notifications, large_holding_notifications
 from jpsc.earnings_date import earnings_date_notifications
 from jpsc.edinet_metrics import KIYOHARA_REALISTIC_05X
@@ -289,7 +290,8 @@ def run(
     # 記録は通知設定に関わらず保存する。通知だけ設定を反映する
     check_rows = hypothesis_check_rows(supabase, user_id, date)
     save_hypothesis_checks(supabase, user_id, check_rows)
-    items = apply_rules(
+    cancel_expired_steps(supabase, user_id, date)
+    items = buy_timing_notifications(supabase, user_id, plans, date) + apply_rules(
         activist_notifications(supabase, plans, date)
         + kiyohara_notifications(supabase, plans, date)
         + tob_notifications(supabase, plans, date)
