@@ -69,7 +69,7 @@ fun loadStock(rest: RestReader, code: String): Result<StockDetail> =
         val only = "&code=eq." + enc(code)
         val stock = rows("stocks?select=code,name,market$only&limit=1").first()
         val prices =
-            rows("daily_prices?select=trade_date,close$only&order=trade_date.desc&limit=$CHART_DAYS").filter { (it.num("close") ?: 0.0) > 0 }
+            rows("adjusted_prices?select=trade_date,close$only&order=trade_date.desc&limit=$CHART_DAYS").filter { (it.num("close") ?: 0.0) > 0 }
         val metrics = rows("metrics_daily?select=*$only&order=metric_date.desc&limit=1").firstOrNull()
         val edinet = optional("metrics_edinet_daily?select=adjusted_per,owner_ratio$only&order=metric_date.desc&limit=1")
         val report = optional("analysis_reports?select=framework,verdict,body,created_at$only&order=created_at.desc&limit=1")

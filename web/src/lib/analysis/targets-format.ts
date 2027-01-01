@@ -7,7 +7,7 @@ export const EXCLUDE_REASON_LABELS: Record<ExcludeReason, string> = {
   analyzed: "最近分析済み",
   warning: "警告フラグあり",
   tob: "公開買付の書類あり",
-  split: "株価が急に下がった（株式分割の可能性）",
+  split: "株価が急に下がった",
 };
 
 /** 連続日数の表示。読む上限の日数に達していれば「以上」を付ける。 */

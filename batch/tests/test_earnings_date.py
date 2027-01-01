@@ -42,7 +42,7 @@ def make_db(rules=None):
             "edinet_documents": [],
             "plans": [{"user_id": "u1", "code": "12340", "status": "planned", "entry_price": 1.0}],
             "stocks": [{"code": "12340", "name": "テスト"}],
-            "daily_prices": [{"code": "12340", "trade_date": DATE, "close": 100.0}],
+            "adjusted_prices": [{"code": "12340", "trade_date": DATE, "close": 100.0}],
             "large_holdings": [],
             "metrics_edinet_daily": [],
             "financial_statements": [],

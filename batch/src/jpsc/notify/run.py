@@ -43,7 +43,7 @@ def load_plans(supabase: Any, user_id: str, date: str) -> list[dict[str, Any]]:
     for r in rows:
         code = r["code"]
         price = (
-            supabase.table("daily_prices")
+            supabase.table("adjusted_prices")
             .select("close")
             .eq("code", code)
             .eq("trade_date", date)
@@ -66,7 +66,7 @@ def load_volumes(supabase: Any, codes: list[str], date: str) -> dict[str, list[f
     out: dict[str, list[float]] = {}
     for code in codes:
         rows = (
-            supabase.table("daily_prices")
+            supabase.table("adjusted_prices")
             .select("trade_date,volume")
             .eq("code", code)
             .lte("trade_date", date)

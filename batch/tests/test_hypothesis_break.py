@@ -33,7 +33,7 @@ def make_db(status="open", today=None, prev=None, rules=None):
             ],
             "metrics_daily": metrics,
             "plans": [],
-            "daily_prices": [],
+            "adjusted_prices": [],
             "large_holdings": [],
             "edinet_documents": [],
             "metrics_edinet_daily": [],

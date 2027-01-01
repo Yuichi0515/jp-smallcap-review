@@ -101,7 +101,7 @@ async function loadHoldingPart(supabase: SupabaseClient) {
         .eq("status", "holding")
         .in("code", codes),
       supabase
-        .from("daily_prices")
+        .from("adjusted_prices")
         .select("code, close")
         .in("code", codes)
         .order("trade_date", { ascending: false })
@@ -139,7 +139,7 @@ export async function loadHypothesisPlan(
   const plan = plans.find((p) => p.status === "holding") ?? plans[0];
   if (!plan) return null;
   const prices = await supabase
-    .from("daily_prices")
+    .from("adjusted_prices")
     .select("code, close")
     .eq("code", plan.code)
     .order("trade_date", { ascending: false })

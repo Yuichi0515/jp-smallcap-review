@@ -23,6 +23,7 @@ from jpsc.hypothesis_check import (
     stock_names,
 )
 from jpsc.jquants import JQuantsClient, JQuantsConfig, JQuantsConfigError
+from jpsc.metrics.splits import load_splits, split_factor
 from jpsc.notify import send
 from jpsc.notify.run import load_plans, load_rules, save_notifications
 from jpsc.screening.run import UserResolveError, resolve_user_id
@@ -160,7 +161,7 @@ def dividend_notifications(
 ) -> list[dict[str, Any]]:
     """対象日の 4 日前から対象日までの開示で、年間の予想配当が前回の開示より増えた銘柄（増配予想）。
 
-    株式分割・併合による調整は見ないため、分割した銘柄は誤検知することがある。
+    2 つの開示の間に権利落ちした株式分割・併合があれば、前の配当を後の基準に直して比べる。
     """
     start = (dt.date.fromisoformat(date) - dt.timedelta(days=ACTIVIST_DAYS)).isoformat()
     out = []
@@ -181,11 +182,14 @@ def dividend_notifications(
         for r in rows:
             by_date.setdefault(str(r["disclosed_date"]), r)
         dates = sorted(by_date, reverse=True)
+        splits = load_splits(supabase, code).get(code, [])
         for i, d in enumerate(dates[:-1]):
             if d < start:
                 break
             now = _forecast_dividend(by_date[d])
             before = _forecast_dividend(by_date[dates[i + 1]])
+            if before is not None:
+                before = round(before * split_factor(splits, dates[i + 1], d), 2)
             if now is None or before is None or now <= before:
                 continue
             out.append(

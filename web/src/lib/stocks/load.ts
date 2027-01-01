@@ -148,7 +148,7 @@ export async function loadStockDetail(
       .order("metric_date", { ascending: false })
       .limit(1),
     supabase
-      .from("daily_prices")
+      .from("adjusted_prices")
       .select("trade_date, close")
       .eq("code", code)
       .order("trade_date", { ascending: false })

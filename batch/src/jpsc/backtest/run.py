@@ -135,12 +135,12 @@ def load_days(
 def load_closes(
     supabase: Any, codes: set[str], start: str, end: str
 ) -> dict[str, dict[str, float]]:
-    """候補になった銘柄の {code: {営業日: 終値}}。"""
+    """候補になった銘柄の {code: {営業日: 終値}}。分割・併合の調整後。"""
     out: dict[str, dict[str, float]] = {}
     for code in sorted(codes):
         rows = _fetch_all(
             lambda code=code: (
-                supabase.table("daily_prices")
+                supabase.table("adjusted_prices")
                 .select("trade_date,close")
                 .eq("code", code)
                 .gte("trade_date", start)
@@ -159,7 +159,7 @@ def load_universe_closes(supabase: Any, dates: list[str]) -> dict[str, dict[str,
         rows = _retry(
             lambda date=date: _fetch_all(
                 lambda: (
-                    supabase.table("daily_prices")
+                    supabase.table("adjusted_prices")
                     .select("code,close")
                     .eq("trade_date", date)
                     .order("code")

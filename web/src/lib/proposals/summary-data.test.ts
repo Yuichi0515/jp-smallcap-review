@@ -42,7 +42,7 @@ describe("loadMonthlySummaryInput", () => {
         data: [{ run_date: "2026-12-01", code: "1001", strategy: "endo", condition_id: "e1" }],
         error: null,
       },
-      daily_prices: {
+      adjusted_prices: {
         data: [
           { code: "1001", trade_date: "2026-12-01", close: "1000" },
           ...Array.from({ length: 20 }, (_, i) => ({

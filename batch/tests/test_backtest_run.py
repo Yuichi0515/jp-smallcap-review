@@ -77,7 +77,8 @@ class Query:
 
 class FakeSupabase:
     def __init__(self, tables):
-        self.tables = tables
+        # 分割が無いので、調整後の終値は元の終値と同じ
+        self.tables = {"adjusted_prices": tables["daily_prices"], **tables}
         self.reads: list[str] = []
 
     def table(self, name):
