@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { addDays, parseBuyPlan, readBuyPlan, saveBuyPlan } from "./draft";
+import { addDays, parseBuyPlan, readBuyPlan, saveBuyPlan, updatePlanStep } from "./draft";
 
 const answer = (over: object = {}) =>
   `\`\`\`json\n${JSON.stringify({
@@ -103,5 +103,20 @@ describe("saveBuyPlan", () => {
     const { client, writes } = fake({ stepsError: true });
     expect((await saveBuyPlan(client, input)).ok).toBe(false);
     expect(writes.map(([t, m]) => `${t}.${m}`)).toEqual(["plans.insert", "plan_steps.insert", "plans.delete"]);
+  });
+});
+
+describe("updatePlanStep", () => {
+  const fake = (data: unknown[]) => {
+    const q: Record<string, unknown> = {
+      then: (res: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(res),
+    };
+    for (const op of ["from", "update", "eq", "select"]) q[op] = () => q;
+    return q as unknown as SupabaseClient;
+  };
+  it("買った・取りやめだけを受け付け、対象が無ければエラー", async () => {
+    expect(await updatePlanStep(fake([{ id: "s" }]), "s", "done")).toEqual({ ok: true });
+    expect((await updatePlanStep(fake([{ id: "s" }]), "s", "waiting")).ok).toBe(false);
+    expect((await updatePlanStep(fake([]), "s", "cancelled")).ok).toBe(false);
   });
 });

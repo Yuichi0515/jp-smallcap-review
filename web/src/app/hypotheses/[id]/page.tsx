@@ -15,11 +15,14 @@ import { STATUS_LABELS } from "@/lib/hypotheses/load";
 import { loadPriceChange } from "@/lib/hypotheses/price";
 import { formatPrice, formatQty } from "@/lib/home/format";
 import { loadHypothesisPlan } from "@/lib/home/load";
+import { calcPlan } from "@/lib/plan/calc";
+import { loadBuyPlanDraft, loadClose, loadPlanSteps } from "@/lib/plan/draft";
 import { loadAvgVolume, loadHoldings } from "@/lib/plan/store";
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 import { PriceRuler } from "../../price-figure";
 import list from "../hypotheses.module.css";
+import { BuyPlanForm, PlanSteps } from "./buy-plan-form";
 import { GrowthForm } from "./growth-form";
 import { PlanForm } from "./plan-form";
 import styles from "./detail.module.css";
@@ -36,7 +39,7 @@ export default async function HypothesisDetailPage({
   const h = await loadHypothesis(supabase, id);
   if (!h) notFound();
 
-  const [holdings, avgVol, checks, growth, price, plan] = await Promise.all([
+  const [holdings, avgVol, checks, growth, price, plan, draft, close, steps] = await Promise.all([
     loadHoldings(supabase),
     loadAvgVolume(supabase, h.code),
     loadHypothesisChecks(supabase, h.id),
@@ -44,6 +47,10 @@ export default async function HypothesisDetailPage({
     // 株価が読めなくても、ほかの内容は出す。
     loadPriceChange(supabase, h.code, h.createdDate).catch(() => null),
     loadHypothesisPlan(supabase, h.id),
+    // 計画の案や段階が読めなくても、ほかの内容は出す。
+    loadBuyPlanDraft(supabase, h.id).catch(() => null),
+    loadClose(supabase, h.code).catch(() => null),
+    loadPlanSteps(supabase, h.id).catch(() => []),
   ]);
   const c = h.conditions;
   const [latest, ...older] = checks;
@@ -112,9 +119,21 @@ export default async function HypothesisDetailPage({
             <Fact label="使う金額" value={formatPrice(Math.round(plan.row.amount))} />
             <Fact label="損切りしたときの損失" value={formatPrice(loss === null ? null : Math.round(loss))} />
           </dl>
+          {steps.length > 0 ? <PlanSteps id={h.id} steps={steps} /> : null}
         </>
       ) : null}
-      <details open={!plan}>
+      {draft && close && !plan?.holding ? (
+        <details open={!plan}>
+          <summary>{plan ? "AI の案から計画を立て直す" : "AI の購入計画の案を確認する"}</summary>
+          <BuyPlanForm
+            id={h.id}
+            draft={draft}
+            budget={calcPlan({ entry: close, holdings, avgVol: null, target: null }).budget}
+            close={close}
+          />
+        </details>
+      ) : null}
+      <details open={!plan && !draft}>
         <summary>{plan ? "新しい計画を立てる" : "計画を立てる"}</summary>
         <PlanForm id={h.id} holdings={holdings} avgVol={avgVol} />
       </details>

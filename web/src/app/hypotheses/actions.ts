@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { loadReportDraft, validateConditions } from "@/lib/hypotheses/conditions";
 import { loadHypothesis, updateHypothesisStatus } from "@/lib/hypotheses/detail";
 import { saveGrowthCheck } from "@/lib/hypotheses/growth";
+import { saveBuyPlan, updatePlanStep } from "@/lib/plan/draft";
 import { savePlan } from "@/lib/plan/store";
 import { validateHypothesisInput } from "@/lib/hypotheses/validate";
 import { toJstDate } from "@/lib/stocks/holders";
@@ -59,6 +60,40 @@ export async function savePlanAction(
   });
   if (!r.ok) return { error: r.error };
   revalidatePath(`/hypotheses/${h.id}`);
+  return { error: null };
+}
+
+/** 分析の回答から作った、段階に分けた購入計画を保存する。 */
+export async function saveBuyPlanAction(
+  _prev: HypothesisFormState,
+  formData: FormData,
+): Promise<HypothesisFormState> {
+  const id = formData.get("id");
+  const supabase = await createClient();
+  const h = typeof id === "string" ? await loadHypothesis(supabase, id) : null;
+  if (!h) return { error: "仮説が見つかりません" };
+  let draft: unknown = null;
+  try {
+    draft = JSON.parse(String(formData.get("plan")));
+  } catch {
+    // 読めなければ null のまま渡し、保存の側でエラーにする
+  }
+  const today = toJstDate(new Date().toISOString());
+  const r = await saveBuyPlan(supabase, { hypothesisId: h.id, code: h.code, draft, today });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/hypotheses/${h.id}`);
+  return { error: null };
+}
+
+/** 段階を「買った」か「取りやめ」にする。 */
+export async function updatePlanStepAction(
+  _prev: HypothesisFormState,
+  formData: FormData,
+): Promise<HypothesisFormState> {
+  const supabase = await createClient();
+  const r = await updatePlanStep(supabase, formData.get("step"), formData.get("status"));
+  if (!r.ok) return { error: r.error };
+  revalidatePath(`/hypotheses/${formData.get("id")}`);
   return { error: null };
 }
 
