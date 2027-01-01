@@ -63,9 +63,9 @@ describe("loadHypothesisOptions", () => {
 describe("saveReport", () => {
   const input = { code: "13010", framework: "kiyohara", verdict: "buy_now", hypothesisId: "" };
   it("検証を通れば参照元つきで insert する", async () => {
-    const { client, calls } = fake({ error: null });
+    const { client, calls } = fake({ data: [{ id: "r1" }], error: null });
     const r = await saveReport(client, { ...input, body: "根拠 https://e.example/x" });
-    expect(r).toEqual({ ok: true });
+    expect(r).toEqual({ ok: true, id: "r1" });
     expect(calls).toContainEqual([
       "insert",
       [

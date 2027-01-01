@@ -1,0 +1,5 @@
+.form { max-width: 46em; }
+.form textarea { display: block; width: 100%; margin-top: 4px; }
+.checks { margin: 0 0 24px; padding: 0; border: 0; }
+.checks legend { padding: 0; color: var(--sub); }
+.checks div { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }

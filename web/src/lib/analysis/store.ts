@@ -62,16 +62,17 @@ export async function loadHypothesisOptions(
 export async function saveReport(
   supabase: SupabaseClient,
   input: Parameters<typeof validateReportInput>[0],
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const v = validateReportInput(input);
   if (!v.ok) return v;
-  const { error } = await supabase.from("analysis_reports").insert({
+  const { data, error } = await supabase.from("analysis_reports").insert({
     code: v.value.code,
     framework: v.value.framework,
     verdict: v.value.verdict,
     body: v.value.body,
     hypothesis_id: v.value.hypothesisId,
     sources: v.value.sources,
-  });
-  return error ? { ok: false, error: SAVE_ERROR } : { ok: true };
+  }).select("id");
+  const id = (data as { id: string }[] | null)?.[0]?.id;
+  return error || !id ? { ok: false, error: SAVE_ERROR } : { ok: true, id };
 }
