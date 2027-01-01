@@ -45,8 +45,11 @@ export function extractSources(body: string): string[] {
 
 const JSON_BLOCK_RE = /```json[ \t]*\r?\n([\s\S]*?)```/g;
 
-/** 本文の最後の ```json のかたまりを読む。format が "jpsc-analysis-v1" でなければ null（例外は投げない）。 */
-export function readAnalysisJson(body: string): Record<string, unknown> | null {
+/** 本文の最後の ```json のかたまりを読む。format が違えば null（例外は投げない）。 */
+export function readAnalysisJson(
+  body: string,
+  format = "jpsc-analysis-v1",
+): Record<string, unknown> | null {
   let last: string | null = null;
   for (const m of body.matchAll(JSON_BLOCK_RE)) last = m[1];
   if (last === null) return null;
@@ -54,7 +57,7 @@ export function readAnalysisJson(body: string): Record<string, unknown> | null {
     const data: unknown = JSON.parse(last);
     if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
     const record = data as Record<string, unknown>;
-    return record.format === "jpsc-analysis-v1" ? record : null;
+    return record.format === format ? record : null;
   } catch {
     return null;
   }
