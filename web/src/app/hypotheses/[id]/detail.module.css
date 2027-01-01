@@ -21,6 +21,8 @@
 .result h2 { margin: 0; font-size: 18px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 
+.step { margin: 0 0 12px; padding: 0; border: 0; }
+.step legend { padding: 0; font-weight: 700; }
 .plan label { display: inline-grid; gap: 4px; margin: 0 16px 12px 0; }
 @media (min-width: 761px) {
   .preview { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; gap: 0 32px; }

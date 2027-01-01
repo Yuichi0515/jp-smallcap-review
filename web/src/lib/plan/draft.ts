@@ -173,6 +173,25 @@ export async function saveBuyPlan(
   return { ok: true };
 }
 
+/** これから買う段階を「買った」か「取りやめ」にする。他のユーザーの段階は 0 件になりエラーを返す。 */
+export async function updatePlanStep(
+  supabase: SupabaseClient,
+  id: unknown,
+  status: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (typeof id !== "string" || (status !== "done" && status !== "cancelled")) {
+    return { ok: false, error: "段階が見つかりません" };
+  }
+  const res = await supabase
+    .from("plan_steps")
+    .update({ status })
+    .eq("id", id)
+    .eq("status", "waiting")
+    .select("id");
+  if (res.error) return { ok: false, error: SAVE_ERROR };
+  return res.data?.length ? { ok: true } : { ok: false, error: "段階が見つかりません" };
+}
+
 export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
