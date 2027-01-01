@@ -165,9 +165,13 @@ function conditionMet(
   return !(s.flags ?? []).includes(name);
 }
 
-/** チェック（null は値なし）が全部当てはまるか。値が無い項目は当てはまらない扱い。 */
-function allMet(checks: (boolean | null)[]): boolean {
-  return checks.every((ok) => ok === true);
+/** 将来性の項目の当てはまり。 */
+export type FutureResult = "当てはまる" | "当てはまらない" | "不明";
+
+/** チェック（null は値なし）から当てはまりを決める。外れが 1 つでもあれば当てはまらない。 */
+function judge(checks: (boolean | null)[]): FutureResult {
+  if (checks.includes(false)) return "当てはまらない";
+  return checks.includes(null) ? "不明" : "当てはまる";
 }
 
 function check<T>(
@@ -177,28 +181,43 @@ function check<T>(
   return isNone(v) ? null : test(v);
 }
 
-function futureItemMet(
+function judgeFutureItem(
   name: string,
   s: MergedStockRow,
   c: FutureItem,
-): boolean {
+): FutureResult {
   switch (name) {
     case "uptrend":
-      return allMet([
+      return judge([
         check(s.ma_gap_25d, (x) => x > 0),
         check(s.position_52w, (x) => x >= (c.min_position_52w as number)),
       ]);
     case "listed_years":
-      return allMet([check(s.listed_years, (x) => x <= (c.max as number))]);
+      return judge([check(s.listed_years, (x) => x <= (c.max as number))]);
     case "founder_active":
-      return allMet([check(s.founder_active, (x) => x === true)]);
+      return judge([check(s.founder_active, (x) => x === true)]);
     case "owner_ratio":
-      return allMet([check(s.owner_ratio, (x) => x >= (c.min as number))]);
+      return judge([check(s.owner_ratio, (x) => x >= (c.min as number))]);
     case "average_age":
-      return allMet([check(s.average_age, (x) => x <= (c.max as number))]);
+      return judge([check(s.average_age, (x) => x <= (c.max as number))]);
     default:
       throw new Error(`未知の将来性の項目: ${name}`);
   }
+}
+
+export type FutureReason = { kind: "future"; metric: string; value: unknown; result: FutureResult };
+
+/** 将来性の項目ごとの値と当てはまり。形は candidates.reasons の kind = "future" の行と同じ（点数は付けない）。 */
+export function futureReasons(s: MergedStockRow, future: Record<string, FutureItem>): FutureReason[] {
+  return Object.entries(future).map(([metric, c]) => ({
+    kind: "future",
+    metric,
+    value:
+      metric === "uptrend"
+        ? { ma_gap_25d: s.ma_gap_25d ?? null, position_52w: s.position_52w ?? null }
+        : ((s as Record<string, unknown>)[metric] ?? null),
+    result: judgeFutureItem(metric, s, c),
+  }));
 }
 
 /** 将来性スコア（0〜100）。配点の合計が 0 なら 0。 */
@@ -210,7 +229,7 @@ function futureScore(
   let got = 0;
   for (const [name, c] of Object.entries(future)) {
     total += c.points;
-    if (futureItemMet(name, s, c)) got += c.points;
+    if (judgeFutureItem(name, s, c) === "当てはまる") got += c.points;
   }
   return total ? (100 * got) / total : 0;
 }

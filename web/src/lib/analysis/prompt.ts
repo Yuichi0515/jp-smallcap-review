@@ -168,8 +168,9 @@ function closeLines(prices: ChartPoint[]): string[] {
 export function buildCompanySection(c: PromptCompany): string {
   const picks = c.picks.length
     ? c.picks.map((p) => `${CANDIDATE_STRATEGY_LABELS[p.strategy]} ${p.rank} 位（スコア ${p.score}）`)
-    : [UNKNOWN];
-  const mergedReason = c.mergedReasons ? formatMergedReasons(c.mergedReasons) : "";
+    : ["なし（毎日の自動の選定には出ていない）"];
+  // 候補に出ていない会社の mergedReasons は将来性の項目だけなので、選定理由としては書かない
+  const mergedReason = c.picks.some((p) => p.strategy === "merged") ? formatMergedReasons(c.mergedReasons) : "";
   const holders = c.shareholders?.rows.length
     ? c.shareholders.rows.map(
         (r) =>

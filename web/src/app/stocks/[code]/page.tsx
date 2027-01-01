@@ -7,6 +7,7 @@ import {
   loadCompanyPicks,
   loadPromptHypotheses,
 } from "@/lib/analysis/copy";
+import { loadFutureReasons } from "@/lib/analysis/future";
 import { loadHypothesisOptions, loadReports } from "@/lib/analysis/store";
 import { formatYen } from "@/lib/candidates/format";
 import { formatPrice } from "@/lib/home/format";
@@ -68,6 +69,8 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
     soft(loadPromptHypotheses(supabase, d.code)),
     soft(loadHolding(supabase, d.code)),
   ]);
+  // 合流の候補に出ていない会社は、将来性の項目をここで調べる
+  const mergedReasons = companyPicks?.mergedReasons ?? (await soft(loadFutureReasons(supabase, d.code)));
   const prompts =
     companyPicks && ownHoldings && promptHypotheses
       ? buildPromptsByFramework({
@@ -80,7 +83,7 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
             picks: companyPicks.picks,
             metrics: d.metrics,
             edinet,
-            mergedReasons: companyPicks.mergedReasons,
+            mergedReasons,
             shareholders: holders,
             largeHoldings: holdings,
             tobDocs,
