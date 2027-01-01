@@ -9,6 +9,7 @@ import {
 import { stockLabel } from "@/lib/stocks/label";
 import { createClient } from "@/lib/supabase/server";
 import styles from "./candidates.module.css";
+import { ManualCompanies } from "./manual-companies";
 import { TodayTargets } from "./today-targets";
 
 /** 候補の画面。戦略ごとに最新の実行日の候補を順位順に出す。 */
@@ -25,6 +26,7 @@ export default async function CandidatesPage({
     <main>
       <h1>候補</h1>
       <TodayTargets />
+      <ManualCompanies />
       <div className={styles.heading}>
         <h2>候補 {rows.length} 件</h2>
         <nav aria-label="戦略" className={styles.tabs}>
