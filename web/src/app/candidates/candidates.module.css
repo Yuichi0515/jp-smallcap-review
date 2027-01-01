@@ -8,6 +8,18 @@
 .today small { display: block; color: var(--sub); }
 .today summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); cursor: pointer; }
 
+.manual { margin-bottom: 32px; }
+.manual ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.manual li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.manual li > div { flex: 1 1 220px; }
+.manual .name { white-space: normal; }
+.manual small { display: block; color: var(--sub); }
+.add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.add input { flex: 0 1 280px; min-width: 0; }
+.found { margin-top: 12px; padding: 4px 16px 12px; border-radius: 12px; background: var(--tint); }
+.found li { gap: 4px 14px; border: 0; padding: 4px 0; }
+.found button { white-space: normal; text-align: left; }
+
 .heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 8px; color: var(--sub); }
 .heading h2 { margin: 0; color: var(--ink); }
 .heading > :last-child { margin-left: auto; font-size: 14px; }
@@ -31,6 +43,10 @@
 /* スマホでは、1 社を 1 つのまとまりにして縦に並べる */
 @media (max-width: 760px) {
   .today { padding: 14px 16px 8px; }
+  .add label { flex-basis: 100%; }
+  .add input { flex: 1; }
+  .manual li > div { flex-basis: 100%; }
+  .found li { padding: 6px 0; }
   .tabs { width: 100%; }
   .tabs a { flex: 1; justify-content: center; padding: 0; }
   .table, .table tbody { display: block; }
