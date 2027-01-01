@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CONDITION_COLUMNS, type HypothesisConditions, readConditions } from "./conditions";
 import { HYPOTHESIS_STATUSES, type HypothesisStatus } from "./load";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,9 +11,10 @@ export type HypothesisDetail = {
   body: string;
   status: HypothesisStatus;
   createdDate: string;
+  conditions: HypothesisConditions;
 };
 
-type RawDetail = {
+type RawDetail = Record<string, unknown> & {
   id: string;
   code: string;
   body: string;
@@ -36,7 +38,7 @@ export async function loadHypothesis(
   if (!UUID_RE.test(id)) return null;
   const res = await supabase
     .from("hypotheses")
-    .select("id, code, body, status, created_at, stocks(name)")
+    .select(`id, code, body, status, created_at, stocks(name), ${CONDITION_COLUMNS}`)
     .eq("id", id)
     .limit(1);
   if (res.error) throw new Error(`仮説を読めませんでした: ${res.error.message}`);
@@ -51,6 +53,7 @@ export async function loadHypothesis(
     body: h.body,
     status,
     createdDate: h.created_at.slice(0, 10),
+    conditions: readConditions(h),
   };
 }
 

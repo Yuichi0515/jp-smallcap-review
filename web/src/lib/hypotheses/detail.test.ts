@@ -74,6 +74,10 @@ describe("loadHypothesis", () => {
           code: "1111",
           body: "本文",
           status: "open",
+          catalyst: "上方修正",
+          judge_on: "2027-02-26",
+          win_checks: [{ metric: "price", op: ">=", value: 1300 }],
+          lose_checks: [],
           created_at: "2026-12-10T03:00:00+00:00",
           stocks: [{ name: "A社" }],
         },
@@ -87,6 +91,15 @@ describe("loadHypothesis", () => {
       body: "本文",
       status: "open",
       createdDate: "2026-12-10",
+      conditions: {
+        catalyst: "上方修正",
+        judge_on: "2027-02-26",
+        win_condition: null,
+        lose_condition: null,
+        biggest_worry: null,
+        win_checks: [{ metric: "price", op: ">=", value: 1300 }],
+        lose_checks: [],
+      },
     });
   });
   it("他のユーザーの仮説や存在しない id、uuid でない id は null（404）", async () => {

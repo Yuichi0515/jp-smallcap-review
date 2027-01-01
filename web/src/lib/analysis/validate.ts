@@ -45,23 +45,25 @@ export function extractSources(body: string): string[] {
 
 const JSON_BLOCK_RE = /```json[ \t]*\r?\n([\s\S]*?)```/g;
 
-/**
- * 本文の最後の ```json のかたまりから結論を読む。
- * format が "jpsc-analysis-v1" で verdict が正しいときだけ値を返し、それ以外は null（例外は投げない）。
- */
-export function parseVerdictJson(body: string): Verdict | null {
+/** 本文の最後の ```json のかたまりを読む。format が "jpsc-analysis-v1" でなければ null（例外は投げない）。 */
+export function readAnalysisJson(body: string): Record<string, unknown> | null {
   let last: string | null = null;
   for (const m of body.matchAll(JSON_BLOCK_RE)) last = m[1];
   if (last === null) return null;
   try {
     const data: unknown = JSON.parse(last);
     if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-    const { format, verdict } = data as Record<string, unknown>;
-    if (format !== "jpsc-analysis-v1") return null;
-    return (VERDICTS as readonly unknown[]).includes(verdict) ? (verdict as Verdict) : null;
+    const record = data as Record<string, unknown>;
+    return record.format === "jpsc-analysis-v1" ? record : null;
   } catch {
     return null;
   }
+}
+
+/** 本文の JSON から結論を読む。正しい値でなければ null。 */
+export function parseVerdictJson(body: string): Verdict | null {
+  const verdict = readAnalysisJson(body)?.verdict;
+  return (VERDICTS as readonly unknown[]).includes(verdict) ? (verdict as Verdict) : null;
 }
 
 /** 結論を決める。末尾の JSON が読めればそれを使い、無ければ本文から推測する（手出し無用 → 監視 → 今すぐ買う の順、無ければ null）。 */
