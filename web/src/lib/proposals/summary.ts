@@ -175,11 +175,7 @@ export function isMonth(v: unknown): v is string {
   return typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 }
 
-/** 初期の月。前の月。12 月の間は今の月。 */
+/** 初期の月。20 営業日後の成績がそろう 2 か月前（改善提案の通知と同じ月）。 */
 export function defaultMonth(now: Date): string {
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth() + 1;
-  if (m === 12) return `${y}-12`;
-  if (m === 1) return `${y - 1}-12`;
-  return `${y}-${String(m - 1).padStart(2, "0")}`;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7);
 }

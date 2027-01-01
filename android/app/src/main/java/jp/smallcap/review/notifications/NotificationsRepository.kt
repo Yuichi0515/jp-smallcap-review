@@ -58,6 +58,7 @@ class NotificationsRepository(
                 "kiyohara_change" -> "清原流の判定変化"
                 "volume_surge" -> "出来高急増"
                 "review_due" -> "振り返り期日"
+                "proposal_due" -> "改善提案"
                 "catalyst_activist" -> "アクティビストの大量保有"
                 "catalyst_kiyohara_realistic" -> "清原流（現実的）の判定変化"
                 "catalyst_tob" -> "TOB・MBO"
@@ -65,6 +66,14 @@ class NotificationsRepository(
                 "earnings_date" -> "決算発表予定"
                 "hypothesis_break" -> "仮説の破棄条件"
                 else -> ""
+            }
+
+        /** 人間に作業を頼む通知なら、開く Web の画面。ほかの通知は null */
+        fun requestPath(type: String?): String? =
+            when (type) {
+                "review_due" -> "/reviews"
+                "proposal_due" -> "/proposals"
+                else -> null
             }
 
         /** 各行の下の行。日付・種類・優先度の順で、空のものは足さない */

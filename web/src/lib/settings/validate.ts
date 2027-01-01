@@ -43,7 +43,7 @@ export function parseRatio(raw: string | undefined): { value: number } | { error
 /**
  * 設定画面の入力を検証する。キーは `<type>.enabled`、`<type>.priority`、
  * `stop_loss.near_stop_pct`（%）、`volume_surge.ratio`、
- * `review_due.weekly_weekday`（0〜4）、`review_due.monthly`。`current` の params の上に値を重ねる。
+ * `review_due.weekly_weekday`（0〜4）、`review_due.monthly`、`review_due.proposal`（改善提案）。`current` の params の上に値を重ねる。
  */
 export function validateSettings(
   form: RawSettings,
@@ -70,5 +70,6 @@ export function validateSettings(
   if (weekday === null || !REVIEW_WEEKDAYS[weekday]) errors["review_due.weekly_weekday"] = WEEKDAY_ERROR;
   else rules.review_due.params.weekly_weekday = weekday;
   rules.review_due.params.monthly = form["review_due.monthly"] === "on";
+  rules.review_due.params.proposal = form["review_due.proposal"] === "on";
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, rules };
 }

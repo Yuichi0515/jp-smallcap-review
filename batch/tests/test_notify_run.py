@@ -231,3 +231,28 @@ def test_振り返りの日が休みなら_次の実行日に1件だけ出す():
 def test_振り返りをオフにしていれば_休みの後も出さない():
     off = {"user_id": "u1", "type": "review_due", "enabled": False, "priority": "low"}
     assert _reviews("2027-01-04", "2026-12-30", [off]) == []
+
+
+def _proposals(date, run_dates, params=None):
+    db = make_db()
+    db.tables["plans"] = []
+    db.tables["candidates"] = [_cand(d, "1111", "endo") for d in [*run_dates, date]]
+    if params is not None:
+        rule = {"user_id": "u1", "type": "review_due", "enabled": True, "priority": "low"}
+        db.tables["notification_rules"] = [{**rule, "params": params}]
+    run.run(db, date)
+    run.run(db, date)
+    rows = [n for n in db.tables["notifications"] if n["type"] == "proposal_due"]
+    return [(n["dedupe_key"], "12 月の集計" in n["body"]) for n in rows]
+
+
+def test_月の最初の実行日に_2か月前の改善提案を1件頼む():
+    runs = ["2026-12-30", "2027-01-29"]
+    assert _proposals("2027-02-01", runs) == [("proposal_due:2026-12", True)]
+    assert _proposals("2027-02-02", [*runs, "2027-02-01"]) == []
+    assert _proposals("2027-02-01", runs, {"proposal": False}) == []
+
+
+def test_2か月前の候補が無ければ_改善提案は頼まない():
+    """2027-01-04 は 11 月の候補が無いので出さない。"""
+    assert _proposals("2027-01-04", ["2026-09-18", "2026-12-30"]) == []

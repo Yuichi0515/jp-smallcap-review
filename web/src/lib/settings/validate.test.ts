@@ -65,9 +65,9 @@ describe("validateSettings", () => {
       errors: { "stop_loss.near_stop_pct": STOP_PCT_ERROR, "volume_surge.ratio": RATIO_ERROR },
     });
   });
-  it("振り返りの曜日（月〜金）と月末の有無を保存し、範囲外の曜日はエラー", () => {
-    const r = validateSettings({ ...form(), "review_due.weekly_weekday": "0" }, DEFAULT_RULES);
-    expect(r.ok && r.rules.review_due.params).toEqual({ weekly_weekday: 0, monthly: false });
+  it("振り返りの曜日（月〜金）と月末と改善提案の有無を保存し、範囲外の曜日はエラー", () => {
+    const r = validateSettings({ ...form(), "review_due.weekly_weekday": "0", "review_due.proposal": "on" }, DEFAULT_RULES);
+    expect(r.ok && r.rules.review_due.params).toEqual({ weekly_weekday: 0, monthly: false, proposal: true });
     for (const v of ["5", "-1", "1.5", ""]) {
       const bad = validateSettings({ ...form(), "review_due.weekly_weekday": v }, DEFAULT_RULES);
       expect(bad).toEqual({ ok: false, errors: { "review_due.weekly_weekday": WEEKDAY_ERROR } });

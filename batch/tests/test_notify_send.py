@@ -129,11 +129,20 @@ def test_404の端末は削除し_他のエラーは終了コード1(capsys):
     assert all(n["sent_at"] is None for n in db.tables["notifications"])
 
 
-def test_振り返りはまとめず1通で送り_画面を開く印を付ける():
+def test_振り返りと改善提案はまとめず1通ずつ送り_画面を開く印を付ける():
     review = {**notif("r", "low", "週次の振り返りの日"), "type": "review_due"}
-    db = make_db([{"id": "d1", "fcm_token": "t1"}], [notif("c", "mid", "C"), review])
+    proposal = {**notif("p", "low", "月次の改善提案の日"), "type": "proposal_due"}
+    db = make_db([{"id": "d1", "fcm_token": "t1"}], [notif("c", "mid", "C"), review, proposal])
     client, posts = make_client(lambda t: 200)
     assert send.run(db, DATE, SA, client, lambda sa: "tok") == 0
-    assert [p["message"]["notification"]["title"] for p in posts] == ["C", "週次の振り返りの日"]
-    assert [p["message"].get("data") for p in posts] == [None, {"open": "reviews"}]
+    assert [p["message"]["notification"]["title"] for p in posts] == [
+        "C",
+        "週次の振り返りの日",
+        "月次の改善提案の日",
+    ]
+    assert [p["message"].get("data") for p in posts] == [
+        None,
+        {"open": "reviews"},
+        {"open": "proposals"},
+    ]
     assert all(n["sent_at"] is not None for n in db.tables["notifications"])

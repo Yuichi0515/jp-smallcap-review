@@ -9,7 +9,7 @@ import sys
 from typing import Any
 
 from jpsc.daily import default_date
-from jpsc.notify.rules import judge
+from jpsc.notify.rules import judge, merge_rules
 from jpsc.screening.run import STRATEGIES, UserResolveError, resolve_user_id
 
 WATCHING = ("holding", "planned")
@@ -176,6 +176,40 @@ def with_review_request(
     return out
 
 
+def proposal_request(
+    supabase: Any, user_id: str, date: str, previous: str | None, rules: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """月の最初の実行日に、2 か月前の候補の成績から条件を見直す依頼を 1 件作る。
+
+    成績は候補日の 20 営業日後の株価で出すため、前の月ではまだそろわない。
+    2 か月前の候補が無ければ作らない。設定は review_due と共通で、proposal が false なら作らない。
+    """
+    cfg = merge_rules(rules)["review_due"]
+    if not cfg["enabled"] or cfg.get("proposal") is False:
+        return []
+    if previous is None or previous[:7] == date[:7]:
+        return []
+    last_month_start = (dt.date.fromisoformat(date).replace(day=1) - dt.timedelta(days=1)).replace(
+        day=1
+    )
+    month = (last_month_start - dt.timedelta(days=1)).isoformat()[:7]
+    latest = previous_run_date(supabase, user_id, last_month_start.isoformat())
+    if latest is None or latest[:7] != month:
+        return []
+    return [
+        {
+            "type": "proposal_due",
+            "code": None,
+            "priority": cfg["priority"],
+            "title": "月次の改善提案の日",
+            "body": f"改善提案の画面で {int(month[5:])} 月の集計をコピーして Claude に貼り、"
+            "候補を選ぶ条件の改善案をもらってください。",
+            "detail": {"month": month},
+            "dedupe_key": f"proposal_due:{month}",
+        }
+    ]
+
+
 def save_notifications(supabase: Any, user_id: str, date: str, items: list[dict[str, Any]]) -> int:
     """同じ dedupe_key が既にあれば何もせず、新しく保存した件数を返す。"""
     if not items:
@@ -211,7 +245,9 @@ def run(supabase: Any, date: str) -> int:
         load_kiyohara_levels(supabase, codes, date),
         candidates,
     )
-    items = with_review_request(items, date, previous_run_date(supabase, user_id, date), rules)
+    previous = previous_run_date(supabase, user_id, date)
+    items = with_review_request(items, date, previous, rules)
+    items += proposal_request(supabase, user_id, date, previous, rules)
     created = save_notifications(supabase, user_id, date, items)
     print(f"通知を {created} 件作りました")
     return 0

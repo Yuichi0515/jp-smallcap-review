@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CopyButton } from "@/app/reviews/review-forms";
 import { STATUS_LABEL, TARGET_LABEL } from "@/lib/proposals/labels";
 import { loadMonthlySummaryInput } from "@/lib/proposals/summary-data";
-import { buildMonthlySummary, defaultMonth, isMonth } from "@/lib/proposals/summary";
+import { buildMonthlySummary, candidateReturn, defaultMonth, isMonth } from "@/lib/proposals/summary";
 import { loadProposals } from "@/lib/proposals/store";
 import { createClient } from "@/lib/supabase/server";
 import { DecisionForm, ProposalForm } from "./proposal-forms";
@@ -22,7 +22,7 @@ export default async function ProposalsPage({
     loadMonthlySummaryInput(supabase, selected),
   ]);
   const summary = buildMonthlySummary(summaryInput);
-  const month = now.toISOString().slice(0, 7);
+  const waiting = summaryInput.candidates.filter((c) => candidateReturn(c) === null).length;
 
   return (
     <main>
@@ -35,13 +35,18 @@ export default async function ProposalsPage({
         </label>{" "}
         <button type="submit">表示</button>
       </form>
+      {waiting > 0 ? (
+        <p>
+          候補 {summaryInput.candidates.length} 件のうち {waiting} 件は、20 営業日後の株価がまだ無く、成績に入っていません。
+        </p>
+      ) : null}
       <p>
         <CopyButton text={summary} />
       </p>
       <pre style={{ whiteSpace: "pre-wrap" }}>{summary}</pre>
 
       <h2>改善案を貼り戻す</h2>
-      <ProposalForm month={month} />
+      <ProposalForm key={selected} month={selected} />
 
       <h2>提案の一覧</h2>
       {proposals.length === 0 ? <p>ありません</p> : null}

@@ -87,7 +87,9 @@ class MainActivity : ComponentActivity() {
 
         /** 通知の data の名前。アプリが裏にいるときは、FCM がそのまま Intent に入れる */
         const val EXTRA_OPEN = "open"
-        const val OPEN_REVIEWS = "reviews"
+
+        /** EXTRA_OPEN の値と、開く Web の画面 */
+        private val WEB_SCREENS = mapOf("reviews" to "/reviews", "proposals" to "/proposals")
     }
 
     // ログインと読み込みで同じクライアント（同じセッション）を使う
@@ -120,22 +122,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 振り返りの依頼の通知から開かれたら、Web の振り返りの画面を開く */
-    private fun openReviewsIfAsked(intent: Intent) {
-        if (intent.getStringExtra(EXTRA_OPEN) != OPEN_REVIEWS) return
-        Config.webUrl(BuildConfig.WEB_URL, "/reviews")?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+    /** 振り返りや改善提案の依頼の通知から開かれたら、Web の画面を開く */
+    private fun openWebIfAsked(intent: Intent) {
+        val path = WEB_SCREENS[intent.getStringExtra(EXTRA_OPEN)] ?: return
+        Config.webUrl(BuildConfig.WEB_URL, path)?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_NOTIFICATIONS, false)) openNotificationsSignal.intValue++
-        openReviewsIfAsked(intent)
+        openWebIfAsked(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 画面の回転などで作り直されたときは、もう一度は開かない
-        if (savedInstanceState == null) openReviewsIfAsked(intent)
+        if (savedInstanceState == null) openWebIfAsked(intent)
         // 画面はいつも白いので、時計や電池の文字は端末の設定によらず濃い色にする
         val bar = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         enableEdgeToEdge(bar, bar)
@@ -290,7 +292,7 @@ fun App(
             when (selected) {
                 Tab.NOTIFICATIONS -> {
                     if (banner != null) Text(banner, color = MaterialTheme.colorScheme.error)
-                    NotificationsScreen(repository, { stockCode = it }, { openWeb("/reviews") }) { hypothesisId = it }
+                    NotificationsScreen(repository, { stockCode = it }, ::openWeb) { hypothesisId = it }
                 }
                 Tab.HOME -> {
                     val summary = summaryViewModel?.state?.collectAsState()?.value?.ui
