@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { ALL_RULE_TYPES, RULE_LABELS, type RuleSetting, type RuleType } from "@/lib/settings/defaults";
-import { toPercent } from "@/lib/settings/validate";
+import { REVIEW_WEEKDAYS, toPercent } from "@/lib/settings/validate";
 import { saveSettings, type SettingsFormState } from "./actions";
 
 const INITIAL: SettingsFormState = { errors: {}, message: null };
@@ -71,6 +71,31 @@ export function SettingsForm({ rules }: { rules: Record<RuleType, RuleSetting> }
                       />
                     </label>
                     {ratioError && <span role="alert"> {ratioError}</span>}
+                  </>
+                )}
+                {t === "review_due" && (
+                  <>
+                    <label>
+                      毎週:{" "}
+                      <select
+                        name="review_due.weekly_weekday"
+                        defaultValue={String(rules.review_due.params.weekly_weekday)}
+                      >
+                        {REVIEW_WEEKDAYS.map((d, i) => (
+                          <option key={d} value={i}>
+                            {d}曜日
+                          </option>
+                        ))}
+                      </select>
+                    </label>{" "}
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="review_due.monthly"
+                        defaultChecked={rules.review_due.params.monthly === true}
+                      />{" "}
+                      月末にも頼む
+                    </label>
                   </>
                 )}
               </td>

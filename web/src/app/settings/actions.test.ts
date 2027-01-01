@@ -24,6 +24,7 @@ function form(stop: string, ratio: string): FormData {
   }
   fd.set("stop_loss.near_stop_pct", stop);
   fd.set("volume_surge.ratio", ratio);
+  fd.set("review_due.weekly_weekday", "4");
   return fd;
 }
 

@@ -2,6 +2,7 @@ package jp.smallcap.review.push
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import jp.smallcap.review.MainActivity
 import jp.smallcap.review.SmallcapApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,6 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val n = message.notification ?: return
-        PushNotifier.show(this, n.title, n.body)
+        PushNotifier.show(this, n.title, n.body, message.data[MainActivity.EXTRA_OPEN])
     }
 }

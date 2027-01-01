@@ -9,6 +9,9 @@ export type SettingsResult =
 
 export const STOP_PCT_ERROR = "0 より大きく 50 以下の数を入れてください";
 export const RATIO_ERROR = "1 以上の数を入れてください";
+export const WEEKDAY_ERROR = "曜日を選んでください";
+/** 振り返りを頼む曜日。番号はバッチと同じ（月曜が 0） */
+export const REVIEW_WEEKDAYS = ["月", "火", "水", "木", "金"] as const;
 const PRIORITIES: readonly string[] = ["high", "mid", "low"];
 
 function toNumber(raw: string | undefined): number | null {
@@ -39,7 +42,8 @@ export function parseRatio(raw: string | undefined): { value: number } | { error
 
 /**
  * 設定画面の入力を検証する。キーは `<type>.enabled`、`<type>.priority`、
- * `stop_loss.near_stop_pct`（%）、`volume_surge.ratio`。`current` の params の上に値を重ねる。
+ * `stop_loss.near_stop_pct`（%）、`volume_surge.ratio`、
+ * `review_due.weekly_weekday`（0〜4）、`review_due.monthly`。`current` の params の上に値を重ねる。
  */
 export function validateSettings(
   form: RawSettings,
@@ -62,5 +66,9 @@ export function validateSettings(
   const ratio = parseRatio(form["volume_surge.ratio"]);
   if ("error" in ratio) errors["volume_surge.ratio"] = ratio.error;
   else rules.volume_surge.params.ratio = ratio.value;
+  const weekday = toNumber(form["review_due.weekly_weekday"]);
+  if (weekday === null || !REVIEW_WEEKDAYS[weekday]) errors["review_due.weekly_weekday"] = WEEKDAY_ERROR;
+  else rules.review_due.params.weekly_weekday = weekday;
+  rules.review_due.params.monthly = form["review_due.monthly"] === "on";
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, rules };
 }

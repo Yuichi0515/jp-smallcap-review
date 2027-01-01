@@ -45,6 +45,17 @@ def bundle(
     return {"pushes": pushes, "mark_sent": sorted(n["dedupe_key"] for n in targets)}
 
 
+def plan_pushes(date: str, devices: list[Any], rows: list[dict[str, Any]]) -> dict[str, list[Any]]:
+    """振り返りの依頼はまとめずに 1 通で送り、押すと振り返りの画面が開く印（data）を付ける。"""
+    reviews = [n for n in rows if n.get("type") == "review_due"]
+    plan = bundle(date, devices, [n for n in rows if n.get("type") != "review_due"])
+    for review in reviews:
+        one = bundle(date, devices, [review])
+        plan["pushes"] += [{**p, "data": {"open": "reviews"}} for p in one["pushes"]]
+        plan["mark_sent"] += one["mark_sent"]
+    return plan
+
+
 def get_access_token(service_account: dict[str, Any]) -> str:
     """サービスアカウントから FCM 用のアクセストークンを取る。"""
     from google.auth.transport.requests import Request
@@ -60,10 +71,13 @@ def send_push(
 ) -> int:
     """1 端末に 1 通送り、HTTP ステータスを返す。"""
     notification = {"title": push["title"], "body": push.get("body") or ""}
+    message: dict[str, Any] = {"token": fcm_token, "notification": notification}
+    if push.get("data"):
+        message["data"] = push["data"]
     res = client.post(
         url,
         headers={"Authorization": f"Bearer {token}"},
-        json={"message": {"token": fcm_token, "notification": notification}},
+        json={"message": message},
     )
     return res.status_code
 
@@ -90,14 +104,14 @@ def run(
     devices = supabase.table("devices").select("id,fcm_token").execute().data or []
     rows = (
         supabase.table("notifications")
-        .select("id,dedupe_key,priority,title,body,notify_date,sent_at")
+        .select("id,type,dedupe_key,priority,title,body,notify_date,sent_at")
         .eq("notify_date", date)
         .execute()
         .data
         or []
     )
     notifications = [{**r, "sent": r.get("sent_at") is not None} for r in rows]
-    plan = bundle(date, devices, notifications)
+    plan = plan_pushes(date, devices, notifications)
     if not plan["pushes"]:
         print("送る通知はありません")
         return 0

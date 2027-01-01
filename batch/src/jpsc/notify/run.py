@@ -14,6 +14,11 @@ from jpsc.screening.run import STRATEGIES, UserResolveError, resolve_user_id
 
 WATCHING = ("holding", "planned")
 NAME_CHUNK = 200
+REVIEW_BODY = (
+    "振り返りの画面で文章をコピーして Claude に貼り、答えを貼り戻してください。"
+    "保有と仮説を、今の事実と比べてもらえます。"
+)
+MAX_GAP_DAYS = 14  # 休みの間の振り返りの日を探す、さかのぼりの上限
 VOLUME_DAYS = 21  # 直近 21 営業日（その日を含む）
 
 
@@ -114,18 +119,8 @@ def _codes_on(supabase: Any, user_id: str, run_date: str) -> dict[str, list[str]
 
 def load_candidates(supabase: Any, user_id: str, date: str) -> dict[str, Any]:
     """その日と、その日より前でいちばん新しい run_date の候補。前が無ければ previous は None。"""
-    prev_rows = (
-        supabase.table("candidates")
-        .select("run_date")
-        .eq("user_id", user_id)
-        .lt("run_date", date)
-        .order("run_date", desc=True)
-        .limit(1)
-        .execute()
-        .data
-        or []
-    )
-    previous = _codes_on(supabase, user_id, prev_rows[0]["run_date"]) if prev_rows else None
+    prev = previous_run_date(supabase, user_id, date)
+    previous = _codes_on(supabase, user_id, prev) if prev else None
     return {"today": _codes_on(supabase, user_id, date), "previous": previous}
 
 
@@ -142,6 +137,42 @@ def load_names(supabase: Any, codes: list[str]) -> dict[str, str]:
             or []
         )
         out.update({r["code"]: r["name"] for r in rows if r.get("name")})
+    return out
+
+
+def previous_run_date(supabase: Any, user_id: str, date: str) -> str | None:
+    """その日より前で、いちばん新しい候補の実行日。"""
+    rows = (
+        supabase.table("candidates")
+        .select("run_date")
+        .eq("user_id", user_id)
+        .lt("run_date", date)
+        .order("run_date", desc=True)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    return rows[0]["run_date"] if rows else None
+
+
+def with_review_request(
+    items: list[dict[str, Any]], date: str, previous: str | None, rules: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """振り返りの通知に、Claude に頼む手順を書く。
+
+    前の実行日との間（祝日など）に振り返りの日があれば、この日に 1 件だけ出す。
+    dedupe_key は元の日のままなので、同じ振り返りを 2 回は出さない。
+    """
+    out = [{**n, "body": REVIEW_BODY} if n["type"] == "review_due" else n for n in items]
+    if previous is None or any(n["type"] == "review_due" for n in items):
+        return out
+    day = dt.date.fromisoformat(date)
+    first = max(dt.date.fromisoformat(previous), day - dt.timedelta(days=MAX_GAP_DAYS))
+    while (day := day - dt.timedelta(days=1)) > first:
+        for n in judge(day, rules, [], {}, {}, None):
+            if n["type"] == "review_due":
+                return [*out, {**n, "body": REVIEW_BODY}]
     return out
 
 
@@ -180,6 +211,7 @@ def run(supabase: Any, date: str) -> int:
         load_kiyohara_levels(supabase, codes, date),
         candidates,
     )
+    items = with_review_request(items, date, previous_run_date(supabase, user_id, date), rules)
     created = save_notifications(supabase, user_id, date, items)
     print(f"通知を {created} 件作りました")
     return 0
