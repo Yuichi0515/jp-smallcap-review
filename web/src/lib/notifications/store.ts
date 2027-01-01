@@ -50,6 +50,12 @@ export async function loadNotifications(supabase: SupabaseClient): Promise<Notif
   }));
 }
 
+/** 人間に作業を頼む通知なら、開く画面を返す。ほかの通知は null。 */
+export function requestPath(n: { type: string | null }): string | null {
+  if (n.type === "review_due") return "/reviews";
+  return n.type === "proposal_due" ? "/proposals" : null;
+}
+
 /** 未読（read_at が null）の数を数える。 */
 export function countUnread(rows: { readAt: string | null }[]): number {
   return rows.filter((r) => r.readAt === null).length;

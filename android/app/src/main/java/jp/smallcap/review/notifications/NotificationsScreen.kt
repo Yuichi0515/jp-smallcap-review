@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 fun NotificationsScreen(
     repository: NotificationsRepository,
     onOpenStock: (String) -> Unit = {},
-    onOpenReviews: () -> Unit = {},
+    onOpenWeb: (String) -> Unit = {},
     onOpenHypothesis: (String) -> Unit = {},
 ) {
     var items by remember { mutableStateOf<List<NotificationItem>>(emptyList()) }
@@ -87,8 +87,9 @@ fun NotificationsScreen(
         NotificationsList(items, error, loaded, { write { repository.markAllRead(items) } }) { n ->
             write { repository.markRead(items, n.id) }
             val hid = n.hypothesisId
+            val webPath = NotificationsRepository.requestPath(n.type)
             when {
-                n.type == "review_due" -> onOpenReviews()
+                webPath != null -> onOpenWeb(webPath)
                 hid != null -> onOpenHypothesis(hid)
                 else -> n.code?.let(onOpenStock)
             }

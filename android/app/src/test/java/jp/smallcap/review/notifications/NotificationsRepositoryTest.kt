@@ -88,6 +88,14 @@ class NotificationsRepositoryTest {
         assertEquals("振り返り期日", NotificationsRepository.typeLabel("review_due"))
     }
 
+    /** 振り返りと改善提案の依頼だけが、Web の画面を開く */
+    @Test
+    fun requestPathOnlyForRequests() {
+        assertEquals("/reviews", NotificationsRepository.requestPath("review_due"))
+        assertEquals("/proposals", NotificationsRepository.requestPath("proposal_due"))
+        assertEquals(null, NotificationsRepository.requestPath("stop_loss"))
+    }
+
     /** 知らない type や空のとき、ラベルは空になり、落ちない */
     @Test
     fun typeLabelUnknownIsEmpty() {

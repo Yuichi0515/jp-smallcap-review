@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { countUnread, loadNotifications, priorityLabel } from "@/lib/notifications/store";
+import { countUnread, loadNotifications, priorityLabel, requestPath } from "@/lib/notifications/store";
 import { createClient } from "@/lib/supabase/server";
 import { markAllReadAction, markReadAction } from "./actions";
 
@@ -21,7 +21,7 @@ export default async function NotificationsPage() {
 
       {rows.length === 0 ? <p>まだ通知はありません</p> : null}
       {rows.map((n) => {
-        const href = n.type === "review_due" ? "/reviews" : n.code ? `/stocks/${encodeURIComponent(n.code)}` : null;
+        const href = requestPath(n) ?? (n.code ? `/stocks/${encodeURIComponent(n.code)}` : null);
         return (
         <section key={n.id} style={n.readAt === null ? { fontWeight: "bold" } : undefined}>
           <h2 style={{ fontSize: "1rem", margin: "0.5rem 0 0" }}>

@@ -45,13 +45,18 @@ def bundle(
     return {"pushes": pushes, "mark_sent": sorted(n["dedupe_key"] for n in targets)}
 
 
+# まとめずに 1 通で送る依頼の通知と、押したときに開く画面
+REQUEST_SCREENS = {"review_due": "reviews", "proposal_due": "proposals"}
+
+
 def plan_pushes(date: str, devices: list[Any], rows: list[dict[str, Any]]) -> dict[str, list[Any]]:
-    """振り返りの依頼はまとめずに 1 通で送り、押すと振り返りの画面が開く印（data）を付ける。"""
-    reviews = [n for n in rows if n.get("type") == "review_due"]
-    plan = bundle(date, devices, [n for n in rows if n.get("type") != "review_due"])
-    for review in reviews:
-        one = bundle(date, devices, [review])
-        plan["pushes"] += [{**p, "data": {"open": "reviews"}} for p in one["pushes"]]
+    """振り返りと改善提案の依頼は 1 通ずつ送り、押すと画面が開く印（data）を付ける。"""
+    requests = [n for n in rows if n.get("type") in REQUEST_SCREENS]
+    plan = bundle(date, devices, [n for n in rows if n.get("type") not in REQUEST_SCREENS])
+    for request in requests:
+        one = bundle(date, devices, [request])
+        data = {"open": REQUEST_SCREENS[request["type"]]}
+        plan["pushes"] += [{**p, "data": data} for p in one["pushes"]]
         plan["mark_sent"] += one["mark_sent"]
     return plan
 

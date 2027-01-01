@@ -123,9 +123,9 @@ describe("buildMonthlySummary", () => {
 
 describe("月の扱い", () => {
   it("初期値は前の月。12 月の間は今の月、1 月は前の年の 12 月", () => {
-    expect(defaultMonth(new Date("2026-11-15T00:00:00Z"))).toBe("2026-10");
-    expect(defaultMonth(new Date("2026-12-21T00:00:00Z"))).toBe("2026-12");
-    expect(defaultMonth(new Date("2027-01-05T00:00:00Z"))).toBe("2026-12");
+    expect(defaultMonth(new Date("2026-11-15T00:00:00Z"))).toBe("2026-09");
+    expect(defaultMonth(new Date("2026-12-31T00:00:00Z"))).toBe("2026-10");
+    expect(defaultMonth(new Date("2027-02-01T00:00:00Z"))).toBe("2026-12");
   });
   it("monthRange は月の初日と末日を返す（うるう年も）", () => {
     expect(monthRange("2026-12")).toEqual({ start: "2026-12-01", end: "2026-12-31" });

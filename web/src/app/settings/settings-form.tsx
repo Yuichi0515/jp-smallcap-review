@@ -95,6 +95,15 @@ export function SettingsForm({ rules }: { rules: Record<RuleType, RuleSetting> }
                         defaultChecked={rules.review_due.params.monthly === true}
                       />{" "}
                       月末にも頼む
+                    </label>{" "}
+                    <label>
+                      {/* 保存する前は値が無く、頼む扱い（バッチと同じ） */}
+                      <input
+                        type="checkbox"
+                        name="review_due.proposal"
+                        defaultChecked={rules.review_due.params.proposal !== false}
+                      />{" "}
+                      月初めに改善提案を頼む
                     </label>
                   </>
                 )}
