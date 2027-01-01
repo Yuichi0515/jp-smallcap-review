@@ -8,6 +8,7 @@ import {
   loadHypothesisChecks,
   VERDICT_LABELS,
 } from "@/lib/hypotheses/checks";
+import { CONDITION_TEXTS, formatCheck } from "@/lib/hypotheses/conditions";
 import { loadHypothesis } from "@/lib/hypotheses/detail";
 import { loadGrowthCheck } from "@/lib/hypotheses/growth";
 import { STATUS_LABELS } from "@/lib/hypotheses/load";
@@ -44,6 +45,7 @@ export default async function HypothesisDetailPage({
     loadPriceChange(supabase, h.code, h.createdDate).catch(() => null),
     loadHypothesisPlan(supabase, h.id),
   ]);
+  const c = h.conditions;
   const [latest, ...older] = checks;
   const loss = plan?.row.entry && plan.row.stop && plan.row.profit.qty !== null
     ? (plan.row.entry - plan.row.stop) * plan.row.profit.qty
@@ -71,6 +73,24 @@ export default async function HypothesisDetailPage({
 
       <h2>なぜ有望か</h2>
       <p className={styles.body}>{h.body}</p>
+      {CONDITION_TEXTS.map(([key, label]) => {
+        const checks =
+          key === "win_condition" ? c.win_checks : key === "lose_condition" ? c.lose_checks : [];
+        if (!c[key] && checks.length === 0) return null;
+        return (
+          <section key={key}>
+            <h2>{label}</h2>
+            {c[key] ? <p className={styles.body}>{c[key]}</p> : null}
+            {checks.length > 0 ? <p>数字の条件: {checks.map(formatCheck).join("、")}</p> : null}
+          </section>
+        );
+      })}
+      {c.judge_on ? (
+        <>
+          <h2>いつ結果を判断するか</h2>
+          <p>{c.judge_on}</p>
+        </>
+      ) : null}
 
       <h2>決算と比べた結果</h2>
       {latest ? <Check c={latest} /> : <p>まだ決算は出ていません</p>}
