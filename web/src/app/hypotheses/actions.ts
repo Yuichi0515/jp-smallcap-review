@@ -2,25 +2,44 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { loadReportDraft, validateConditions } from "@/lib/hypotheses/conditions";
 import { loadHypothesis, updateHypothesisStatus } from "@/lib/hypotheses/detail";
 import { saveGrowthCheck } from "@/lib/hypotheses/growth";
 import { savePlan } from "@/lib/plan/store";
 import { validateHypothesisInput } from "@/lib/hypotheses/validate";
+import { toJstDate } from "@/lib/stocks/holders";
 import { createClient } from "@/lib/supabase/server";
 
 export type HypothesisFormState = { error: string | null };
 
-/** 仮説を保存して一覧へ戻る。user_id は DB の既定値（auth.uid()）が入る。 */
+/**
+ * 仮説を保存して詳細へ進む。user_id は DB の既定値（auth.uid()）が入る。
+ * 分析レポートから作ったときは、AI の元の案をレポートから読み直して残し、レポートとひも付ける。
+ */
 export async function createHypothesis(
   _prev: HypothesisFormState,
   formData: FormData,
 ): Promise<HypothesisFormState> {
   const v = validateHypothesisInput({ code: formData.get("code"), body: formData.get("body") });
   if (!v.ok) return { error: v.error };
+  const c = validateConditions((name) => formData.get(name), toJstDate(new Date().toISOString()));
+  if (!c.ok) return { error: c.error };
   const supabase = await createClient();
-  const { error } = await supabase.from("hypotheses").insert(v.value);
-  if (error) return { error: "保存できませんでした。時間をおいてもう一度試してください" };
-  redirect("/hypotheses");
+  const report = await loadReportDraft(supabase, formData.get("report"), v.value.code);
+  // 2 回送られても、同じレポートから仮説を 2 つ作らない
+  if (report?.hypothesisId) redirect(`/hypotheses/${report.hypothesisId}`);
+  const { data, error } = await supabase
+    .from("hypotheses")
+    .insert({ ...v.value, ...c.value, ai_draft: report?.draft ?? null })
+    .select("id");
+  const id = (data as { id: string }[] | null)?.[0]?.id;
+  if (error || !id) return { error: "保存できませんでした。時間をおいてもう一度試してください" };
+  if (report) {
+    // ひも付けに失敗しても仮説は保存済みなので、詳細へ進む
+    await supabase.from("analysis_reports").update({ hypothesis_id: id }).eq("id", report.reportId);
+    revalidatePath(`/stocks/${encodeURIComponent(v.value.code)}`);
+  }
+  redirect(`/hypotheses/${id}`);
 }
 
 /** 売買計画を計算して保存する。code は仮説から読み直し、フォームの値は信用しない。 */

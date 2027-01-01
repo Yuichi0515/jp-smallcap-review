@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { loadReportDraft } from "@/lib/hypotheses/conditions";
 import { createClient } from "@/lib/supabase/server";
 import { HypothesisForm } from "./hypothesis-form";
 
@@ -6,9 +7,9 @@ import { HypothesisForm } from "./hypothesis-form";
 export default async function NewHypothesisPage({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string | string[] }>;
+  searchParams: Promise<{ code?: string | string[]; report?: string | string[] }>;
 }) {
-  const raw = (await searchParams).code;
+  const { code: raw, report: reportId } = await searchParams;
   const code = typeof raw === "string" ? raw.trim() : "";
   if (!code) notFound();
   const supabase = await createClient();
@@ -20,13 +21,16 @@ export default async function NewHypothesisPage({
   if (error) throw new Error(`銘柄を読めませんでした: ${error.message}`);
   const stock = (data as { code: string; name: string }[] | null)?.[0];
   if (!stock) notFound();
+  const report = await loadReportDraft(supabase, reportId, stock.code);
+  if (report?.hypothesisId) redirect(`/hypotheses/${report.hypothesisId}`);
 
   return (
     <main>
       <h1>
         仮説を立てる: {stock.name}（{stock.code}）
       </h1>
-      <HypothesisForm code={stock.code} />
+      {report?.draft ? <p>分析の回答から AI の案を入れました。確かめて、直してから保存してください。</p> : null}
+      <HypothesisForm code={stock.code} reportId={report?.reportId ?? null} draft={report?.draft ?? null} />
     </main>
   );
 }

@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { saveReport } from "@/lib/analysis/store";
+import { parseHypothesisDraft } from "@/lib/hypotheses/conditions";
 import { createClient } from "@/lib/supabase/server";
 
 export type ReportValues = { framework: string; verdict: string; body: string; hypothesisId: string };
@@ -18,7 +20,7 @@ function text(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v : "";
 }
 
-/** 貼り戻した AI 分析レポートを保存する。 */
+/** 貼り戻した AI 分析レポートを保存する。回答に仮説の案があれば、確認の画面へ進む。 */
 export async function saveReportAction(
   prev: ReportFormState,
   formData: FormData,
@@ -34,5 +36,8 @@ export async function saveReportAction(
   const r = await saveReport(supabase, { code, ...values });
   if (!r.ok) return { seq: prev.seq + 1, error: r.error, saved: false, values };
   revalidatePath(`/stocks/${encodeURIComponent(code)}`);
+  if (values.verdict === "buy_now" && !values.hypothesisId && parseHypothesisDraft(values.body)) {
+    redirect(`/hypotheses/new?code=${encodeURIComponent(code)}&report=${r.id}`);
+  }
   return { seq: prev.seq + 1, error: null, saved: true, values: null };
 }

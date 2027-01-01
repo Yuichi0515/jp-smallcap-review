@@ -1,5 +1,6 @@
 import { FRAMEWORK_LABELS, VERDICT_LABELS } from "@/lib/analysis/validate";
 import type { ReportRow } from "@/lib/analysis/store";
+import { parseHypothesisDraft } from "@/lib/hypotheses/conditions";
 import Link from "next/link";
 
 function fmtDate(iso: string): string {
@@ -7,7 +8,7 @@ function fmtDate(iso: string): string {
 }
 
 /** これまでに保存した分析。いちばん新しいものだけ開いておく。 */
-export function PastReports({ reports }: { reports: ReportRow[] }) {
+export function PastReports({ code, reports }: { code: string; reports: ReportRow[] }) {
   return (
     <section>
       <h2>これまでの分析{reports.length > 0 ? ` ${reports.length} 件` : ""}</h2>
@@ -23,6 +24,12 @@ export function PastReports({ reports }: { reports: ReportRow[] }) {
             {r.hypothesisId ? (
               <p>
                 <Link href={`/hypotheses/${r.hypothesisId}`}>ひも付けた仮説を開く</Link>
+              </p>
+            ) : r.verdict === "buy_now" && parseHypothesisDraft(r.body) ? (
+              <p>
+                <Link href={`/hypotheses/new?code=${encodeURIComponent(code)}&report=${r.id}`}>
+                  この分析の仮説を確認する
+                </Link>
               </p>
             ) : null}
             <div style={{ whiteSpace: "pre-wrap" }}>{r.body}</div>

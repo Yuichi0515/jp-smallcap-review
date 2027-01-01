@@ -137,7 +137,7 @@ export default async function StockPage({ params }: { params: Promise<{ code: st
       </section>
 
       <KeyNumbers m={m} edinet={edinet} />
-      <PastReports reports={reports} />
+      <PastReports code={d.code} reports={reports} />
       {holding ? (
         <details>
           <summary className={styles.again}>もう一度分析する</summary>
