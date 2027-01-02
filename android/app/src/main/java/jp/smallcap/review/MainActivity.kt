@@ -48,6 +48,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import jp.smallcap.review.candidates.CandidatesScreen
 import jp.smallcap.review.candidates.CandidatesViewModel
+import jp.smallcap.review.candidates.ManualCompaniesViewModel
 import jp.smallcap.review.candidates.SupabaseCandidatesApi
 import jp.smallcap.review.candidates.TargetCompany
 import jp.smallcap.review.candidates.loadTargets
@@ -216,6 +217,7 @@ fun App(
         CandidatesViewModel(SupabaseCandidatesApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken))
     }
     val rest = remember { SupabaseRest(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY, accessToken) }
+    val manualViewModel = remember { ManualCompaniesViewModel(rest, rest) }
     // 今日分析する会社。読めなくても、ほかの画面は止めない
     val targets by produceState(emptyList<TargetCompany>()) {
         val today = LocalDate.now(ZoneId.of("Asia/Tokyo"))
@@ -304,7 +306,7 @@ fun App(
                     HomeScreen(holdings, targets, unread, summary, ::openTask, holdingsViewModel::load, onSignOut)
                 }
                 Tab.HOLDINGS -> HoldingsScreen(holdingsViewModel) { openTask(TaskTarget.Holding(it)) }
-                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel, targets) { stockCode = it }
+                Tab.CANDIDATES -> CandidatesScreen(candidatesViewModel, manualViewModel, targets) { stockCode = it }
             }
         }
     }
