@@ -39,7 +39,7 @@ data class StockDetail(
 )
 
 private val FRAMEWORK = mapOf("kiyohara" to "清原流", "endo" to "遠藤流", "merged" to "合流")
-private val VERDICT = mapOf("buy_now" to "今すぐ買う", "watch" to "カタリストが出るまで監視", "avoid" to "手出し無用")
+internal val VERDICT = mapOf("buy_now" to "今すぐ買う", "watch" to "カタリストが出るまで監視", "avoid" to "手出し無用")
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 

@@ -22,9 +22,18 @@ import jp.smallcap.review.ui.SegmentTabs
 
 /** 候補の一覧。戦略を選ぶと、その戦略の候補に変わる */
 @Composable
-fun CandidatesScreen(viewModel: CandidatesViewModel, targets: List<TargetCompany>, onOpen: (String) -> Unit) {
+fun CandidatesScreen(
+    viewModel: CandidatesViewModel,
+    manualViewModel: ManualCompaniesViewModel,
+    targets: List<TargetCompany>,
+    onOpen: (String) -> Unit,
+) {
+    // 画面を出すたびに読み直し、Web で足した会社や分析も出す
+    LaunchedEffect(Unit) { manualViewModel.load() }
+    val manual by manualViewModel.state.collectAsState()
+    val actions = with(manualViewModel) { ManualActions(::setQuery, ::search, ::add, ::remove) }
     val state by viewModel.state.collectAsState()
-    CandidatesList(state, targets, viewModel::load, onOpen)
+    CandidatesList(state, targets, viewModel::load, onOpen) { ManualSection(manual, actions, onOpen) }
 }
 
 @Composable
@@ -33,12 +42,14 @@ fun CandidatesList(
     targets: List<TargetCompany>,
     onSelect: (Strategy) -> Unit,
     onOpen: (String) -> Unit,
+    manual: @Composable () -> Unit = {},
 ) {
     val rows = state.result?.rows.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 20.dp)) {
         item {
             Text("候補", style = MaterialTheme.typography.headlineMedium)
             if (targets.isNotEmpty()) TargetBox(targets, onOpen)
+            manual()
             SegmentTabs(Strategy.entries.map { it to it.label }, state.strategy, onSelect)
             state.error?.let { Text(it, color = AppColors.loss) }
             if (state.loading) Text("読み込み中…")
